@@ -4,7 +4,7 @@ yousure keeps one JSON file per branch at `.prnotes/<branch>.json`. A slash in a
 
 The file is local and is not committed. Its quotes are not copied into the pull request.
 
-This page is the specification. The code that reads and writes the file is not built yet.
+This page is the specification. `yousure notes load` prints the file for the current branch, and `yousure notes save` checks JSON from stdin and writes it. `save` adds `.prnotes/` to `.git/info/exclude`, so git ignores the folder without any change to your `.gitignore`. Unknown fields are rejected.
 
 ## Example
 

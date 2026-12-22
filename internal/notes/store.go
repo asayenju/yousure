@@ -1,0 +1,131 @@
+package notes
+
+import (
+	"bytes"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io/fs"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"slices"
+	"strings"
+)
+
+// folder holds the notes, at the root of the repository.
+const folder = ".prnotes"
+
+// Load returns the notes of the current branch in the repository at dir. A
+// branch with no notes yet gets an empty File.
+func Load(dir string) (*File, error) {
+	root, branch, err := locate(dir)
+	if err != nil {
+		return nil, err
+	}
+	data, err := os.ReadFile(notesPath(root, branch))
+	if errors.Is(err, fs.ErrNotExist) {
+		return &File{Version: 1, Branch: branch, Intents: []Intent{}, Notes: []Note{}}, nil
+	}
+	if err != nil {
+		return nil, fmt.Errorf("notes: %w", err)
+	}
+	return Parse(data)
+}
+
+// Save checks data and writes it as the notes of the current branch. It returns
+// the path written.
+func Save(dir string, data []byte) (string, error) {
+	root, branch, err := locate(dir)
+	if err != nil {
+		return "", err
+	}
+	f, err := Parse(data)
+	if err != nil {
+		return "", err
+	}
+	if f.Branch != branch {
+		return "", fmt.Errorf("notes: the file is for branch %q, but %q is checked out", f.Branch, branch)
+	}
+	out, err := json.MarshalIndent(f, "", "  ")
+	if err != nil {
+		return "", fmt.Errorf("notes: %w", err)
+	}
+	// Exclude first, so the file is never visible to git.
+	if err := exclude(root); err != nil {
+		return "", err
+	}
+	path := notesPath(root, branch)
+	if err := write(path, append(out, '\n')); err != nil {
+		return "", fmt.Errorf("notes: %w", err)
+	}
+	return path, nil
+}
+
+func notesPath(root, branch string) string {
+	return filepath.Join(root, folder, filepath.FromSlash(branch)+".json")
+}
+
+// locate finds the repository root and the checked-out branch.
+func locate(dir string) (root, branch string, err error) {
+	root, err = gitOutput(dir, "rev-parse", "--show-toplevel")
+	if err != nil {
+		return "", "", fmt.Errorf("notes: not inside a git repository: %w", err)
+	}
+	ref, err := gitOutput(dir, "symbolic-ref", "--quiet", "HEAD")
+	if err != nil {
+		return "", "", errors.New("notes: no branch is checked out (detached HEAD)")
+	}
+	return root, strings.TrimPrefix(ref, "refs/heads/"), nil
+}
+
+// exclude adds the notes folder to the repository's own ignore list, which
+// leaves the user's .gitignore alone.
+func exclude(root string) error {
+	path, err := gitOutput(root, "rev-parse", "--git-path", "info/exclude")
+	if err != nil {
+		return fmt.Errorf("notes: %w", err)
+	}
+	if !filepath.IsAbs(path) {
+		path = filepath.Join(root, path)
+	}
+	old, err := os.ReadFile(path)
+	if err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return fmt.Errorf("notes: %w", err)
+	}
+	line := folder + "/"
+	if slices.Contains(strings.Split(string(old), "\n"), line) {
+		return nil
+	}
+	if len(old) > 0 && !bytes.HasSuffix(old, []byte("\n")) {
+		old = append(old, '\n')
+	}
+	if err := write(path, append(old, line+"\n"...)); err != nil {
+		return fmt.Errorf("notes: %w", err)
+	}
+	return nil
+}
+
+// write replaces path in one step, so a failed write cannot leave half a file.
+func write(path string, data []byte) error {
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		return err
+	}
+	tmp, err := os.CreateTemp(filepath.Dir(path), ".tmp-*")
+	if err != nil {
+		return err
+	}
+	defer os.Remove(tmp.Name()) // does nothing after the rename
+	_, err = tmp.Write(data)
+	if err := errors.Join(err, tmp.Close()); err != nil {
+		return err
+	}
+	return os.Rename(tmp.Name(), path)
+}
+
+func gitOutput(dir string, args ...string) (string, error) {
+	cmd := exec.Command("git", args...)
+	cmd.Dir = dir
+	out, err := cmd.Output()
+	return strings.TrimSuffix(string(out), "\n"), err
+}
