@@ -1,0 +1,12 @@
+{
+  "name": "yousure",
+  "description": "The yousure plugin",
+  "owner": { "name": "asayenju" },
+  "plugins": [
+    {
+      "name": "yousure",
+      "source": "./",
+      "description": "Intent notes and author-confirmed assumptions for agent-written code"
+    }
+  ]
+}

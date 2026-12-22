@@ -1,0 +1,7 @@
+{
+  "name": "yousure",
+  "version": "0.1.0",
+  "description": "Records why the agent changed the code and asks you to confirm its riskiest assumptions before the PR.",
+  "author": { "name": "asayenju" },
+  "repository": "https://github.com/asayenju/yousure"
+}
