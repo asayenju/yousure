@@ -1,0 +1,147 @@
+# Notes format (version 1)
+
+yousure keeps one JSON file per branch at `.prnotes/<branch>.json`. A slash in a branch name becomes a folder: `feature/x` is saved as `.prnotes/feature/x.json`.
+
+The file is local and is not committed. Its quotes are not copied into the pull request.
+
+This page is the specification. The code that reads and writes the file is not built yet.
+
+## Example
+
+```json
+{
+  "version": 1,
+  "branch": "retry-sync",
+  "intents": [
+    { "id": "i1", "text": "Retry failed API calls in the sync job" }
+  ],
+  "notes": [
+    {
+      "id": "n1",
+      "intent": "i1",
+      "type": "change",
+      "text": "Retry call_api up to 3 times with backoff",
+      "why": "The user asked for retries on failed calls",
+      "risk": "medium",
+      "evidence": { "speaker": "user", "quote": "retry the API calls when they fail" },
+      "decidedBy": "user",
+      "anchor": { "file": "sync/client.py", "start": 40, "end": 58, "snippet": "for attempt in range(3):" },
+      "status": "unconfirmed",
+      "answer": null,
+      "previous": null
+    },
+    {
+      "id": "n2",
+      "intent": "i1",
+      "type": "assumption",
+      "text": "call_api is safe to retry",
+      "why": "no reason recorded",
+      "risk": "high",
+      "evidence": null,
+      "decidedBy": "agent",
+      "anchor": { "file": "sync/client.py", "start": 44, "end": 44, "snippet": "response = call_api(items)" },
+      "status": "confirmed",
+      "answer": null,
+      "previous": null
+    },
+    {
+      "id": "n3",
+      "intent": "i1",
+      "type": "verification",
+      "text": "The retry path has no test",
+      "why": "no reason recorded",
+      "risk": "medium",
+      "evidence": null,
+      "decidedBy": "agent",
+      "anchor": null,
+      "status": "unconfirmed",
+      "answer": null,
+      "previous": null
+    }
+  ]
+}
+```
+
+## Fields
+
+Every field is required. "Or null" means the key is present with the value `null`.
+
+### File
+
+| Field | Type | Meaning |
+|---|---|---|
+| `version` | number | Format version, `1` |
+| `branch` | string | Git branch name |
+| `intents` | list | The tasks the changes serve |
+| `notes` | list | Everything recorded |
+
+### Intent
+
+| Field | Type | Meaning |
+|---|---|---|
+| `id` | string | Unique in the file, such as `i1` |
+| `text` | string | The task, in one line |
+
+### Note
+
+| Field | Type | Meaning |
+|---|---|---|
+| `id` | string | Unique in the file, such as `n1`. Never changes |
+| `intent` | string | The `id` of an intent |
+| `type` | string | `change`, `assumption`, `rejected` or `verification` |
+| `text` | string | The claim, in one line |
+| `why` | string | The reason, or `no reason recorded`. For `rejected`, why the option was rejected |
+| `risk` | string | `low`, `medium` or `high` |
+| `evidence` | object or null | `speaker` (`user` or `agent`) and `quote`, taken from the session |
+| `decidedBy` | string | `user` or `agent` |
+| `anchor` | object or null | `file` (path from the repository root), `start` and `end` (line numbers, inclusive) and `snippet` (text copied from those lines). Null if the note has no place in the code |
+| `status` | string | `unconfirmed`, `confirmed` or `corrected` |
+| `answer` | string or null | The author's correction. Set only when `status` is `corrected` |
+| `previous` | object or null | `text`, `status` and `answer` from before the last change |
+
+### Note types
+
+| Type | Records |
+|---|---|
+| `change` | What changed |
+| `assumption` | Something taken to be true without checking |
+| `rejected` | An option considered and not used |
+| `verification` | What was run, or what was left untested |
+
+Risky lines have no type of their own. They are the `medium` and `high` notes that have an anchor.
+
+## Rules
+
+### Grounding
+
+- No reason is ever invented.
+- A `medium` or `high` note may give a reason only if `evidence` holds a quote. Without one, `why` is `no reason recorded`. The note is still kept and can still be asked about.
+- A `low` note needs no quote.
+
+### Risk
+
+These levels are provisional. [#9](https://github.com/asayenju/yousure/issues/9) will refine them.
+
+| Level | If the note is wrong |
+|---|---|
+| `high` | Data loss, duplicate side effects, a security hole or an outage |
+| `medium` | A user sees incorrect behavior |
+| `low` | The effect is cosmetic or internal |
+
+### Later runs
+
+The agent reads the existing file first and edits notes in place, keeping each `id`.
+
+| What happened | Result |
+|---|---|
+| Code and claim unchanged | Note kept, not asked again |
+| Code moved, same text | `start` and `end` updated, `status` and `answer` kept |
+| Code changed | `text`, `why`, `evidence`, `risk` and `anchor` updated. Old `text`, `status` and `answer` saved in `previous`. `status` set to `unconfirmed` and `answer` to null |
+| Code removed, or the claim no longer applies | Note deleted |
+| New claim | Note added with a new `id` |
+
+`previous` holds only the last version.
+
+### Questions
+
+Ask about `assumption` notes that are `unconfirmed`, highest risk first, at most 3. A skipped question leaves the note `unconfirmed`.
