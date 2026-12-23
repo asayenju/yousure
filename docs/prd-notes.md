@@ -61,10 +61,8 @@ One JSON file per branch holding a list of **intents** (tasks) and a list of typ
 3. **Asking.** Take `assumption` notes that are `unconfirmed`, highest risk first, at most 3. A skipped one stays `unconfirmed`.
 4. **Privacy.** The file stays local and uncommitted. Quotes are not copied into the PR.
 
-### Provisional risk levels (refined in #9)
-- `high`: wrong means data loss, duplicate side effects, a security hole or an outage.
-- `medium`: wrong means incorrect behavior a user would see.
-- `low`: cosmetic or internal.
+### Risk levels
+Defined in the Risk section of [notes-format.md](notes-format.md#risk) (#9).
 
 ### Not in v1
 Side effects, test changes (#30), follow-ups. Each can be added later as a new `type`.
