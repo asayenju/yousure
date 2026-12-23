@@ -18,9 +18,10 @@ const version = "0.1.0"
 const usage = `usage: yousure <command>
 
 commands:
-  notes load  print the notes of the current branch
-  notes save  check notes read from stdin and save them
-  version     print the version
+  notes load                print the notes of the current branch
+  notes save                check notes read from stdin and save them
+  notes gaps [--base <ref>] list changed lines that no note explains
+  version                   print the version
 `
 
 func main() {
@@ -37,6 +38,10 @@ func run(args []string, dir string, getenv func(string) string, stdin io.Reader,
 		err = load(dir, stdout)
 	case slices.Equal(args, []string{"notes", "save"}):
 		err = save(dir, getenv, stdin, stdout, stderr)
+	case slices.Equal(args, []string{"notes", "gaps"}):
+		err = gaps(dir, "", stdout, stderr)
+	case len(args) == 4 && slices.Equal(args[:3], []string{"notes", "gaps", "--base"}):
+		err = gaps(dir, args[3], stdout, stderr)
 	default:
 		fmt.Fprint(stderr, usage)
 		return 2
@@ -56,6 +61,19 @@ func load(dir string, stdout io.Writer) error {
 	enc := json.NewEncoder(stdout)
 	enc.SetIndent("", "  ")
 	return enc.Encode(f)
+}
+
+func gaps(dir, base string, stdout, stderr io.Writer) error {
+	found, warnings, err := notes.Gaps(dir, base)
+	if err != nil {
+		return err
+	}
+	for _, w := range warnings {
+		fmt.Fprintln(stderr, "yousure: warning:", w)
+	}
+	enc := json.NewEncoder(stdout)
+	enc.SetIndent("", "  ")
+	return enc.Encode(found)
 }
 
 func save(dir string, getenv func(string) string, stdin io.Reader, stdout, stderr io.Writer) error {

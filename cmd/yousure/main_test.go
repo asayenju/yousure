@@ -83,6 +83,40 @@ func TestNotesSaveChecksQuotesAgainstTheSession(t *testing.T) {
 	}
 }
 
+func TestNotesGaps(t *testing.T) {
+	dir := t.TempDir()
+	for _, args := range [][]string{{"init", "-q"}, {"symbolic-ref", "HEAD", "refs/heads/main"}} {
+		cmd := exec.Command("git", args...)
+		cmd.Dir = dir
+		if out, err := cmd.CombinedOutput(); err != nil {
+			t.Fatalf("git %v: %v\n%s", args, err, out)
+		}
+	}
+	call := func(args ...string) (int, string, string) {
+		var out, errOut bytes.Buffer
+		code := run(args, dir, noEnv, strings.NewReader(""), &out, &errOut)
+		return code, out.String(), errOut.String()
+	}
+
+	if code, out, errOut := call("notes", "gaps"); code != 0 || out != "[]\n" {
+		t.Errorf("clean: code %d, stdout %q, stderr %q", code, out, errOut)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "a.txt"), []byte("one\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	code, out, errOut := call("notes", "gaps")
+	if code != 0 || !strings.Contains(out, `"file": "a.txt"`) || !strings.Contains(out, "no reason recorded") {
+		t.Errorf("new file: code %d, stdout %q, stderr %q", code, out, errOut)
+	}
+	if code, _, errOut := call("notes", "gaps", "--base", "nope"); code != 1 || !strings.Contains(errOut, "no common commit") {
+		// There are no commits yet, so any base is unknown.
+		t.Errorf("unknown base: code %d, stderr %q", code, errOut)
+	}
+	if code, _, _ := call("notes", "gaps", "--base"); code != 2 {
+		t.Errorf("--base without a value: code %d, want 2", code)
+	}
+}
+
 func TestNotesSaveAndLoad(t *testing.T) {
 	dir := t.TempDir()
 	for _, args := range [][]string{{"init", "-q"}, {"symbolic-ref", "HEAD", "refs/heads/feature/x"}} {

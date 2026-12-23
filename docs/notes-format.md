@@ -114,9 +114,31 @@ Risky lines have no type of their own. They are the `medium` and `high` notes th
 
 ### Grounding
 
-- No reason is ever invented.
+- No reason is ever invented on a `medium` or `high` note.
 - A `medium` or `high` note may give a reason only if `evidence` holds a quote. Without one, `why` is `no reason recorded`. The note is still kept and can still be asked about.
-- A `low` note needs no quote.
+- On a `medium` or `high` note, `decidedBy` may be `user` only with a quote from the user.
+- A `low` note needs no quote. The agent gives the reason in its own words, and nothing about it is checked.
+
+### Quote check
+
+`notes save` looks for each `medium` and `high` quote in the current Claude Code session, including its subagents:
+
+- A `user` quote must be in something the user typed or answered. An `agent` quote must be in the agent's replies. File contents, tool calls and their output do not count.
+- A quote is at least 10 characters, copied exactly from one message. Only differences in spacing are ignored.
+- A quote that is not found rejects the save.
+- A quote already saved on the same note is not checked again, so it survives into a later session.
+- If the session cannot be read, the save still succeeds. Unchecked quotes are dropped, with a warning.
+
+The check shows that the words were said, not that they support the reason.
+
+### Unexplained lines
+
+`yousure notes gaps [--base <ref>]` lists every change that no note covers, as `{ "file", "start", "end", "why": "no reason recorded" }`. Changes are counted from where the branch left `--base`, or the default branch, up to the files as they are now, including new files that git does not ignore.
+
+- A note covers its anchor lines only if its `snippet` is within them.
+- Deleted lines are reported at the line before them.
+- A deleted or binary file is reported once, with `start` and `end` 0.
+- On a branch stacked on another, pass the parent as `--base`.
 
 ### Risk
 
