@@ -2,24 +2,106 @@
 package main
 
 import (
+	"encoding/json"
 	"fmt"
 	"io"
 	"os"
+	"path/filepath"
+	"slices"
+
+	"github.com/asayenju/yousure/internal/notes"
+	"github.com/asayenju/yousure/internal/session"
 )
 
 const version = "0.1.0"
 
-const usage = "usage: yousure <command>\n\ncommands:\n  version  print the version\n"
+const usage = `usage: yousure <command>
+
+commands:
+  notes load                print the notes of the current branch
+  notes save                check notes read from stdin and save them
+  notes gaps [--base <ref>] list changed lines that no note explains
+  version                   print the version
+`
 
 func main() {
-	os.Exit(run(os.Args[1:], os.Stdout, os.Stderr))
+	os.Exit(run(os.Args[1:], ".", os.Getenv, os.Stdin, os.Stdout, os.Stderr))
 }
 
-func run(args []string, stdout, stderr io.Writer) int {
-	if len(args) == 1 && args[0] == "version" {
+// run carries out one command in the repository at dir and returns the exit code.
+func run(args []string, dir string, getenv func(string) string, stdin io.Reader, stdout, stderr io.Writer) int {
+	var err error
+	switch {
+	case slices.Equal(args, []string{"version"}):
 		fmt.Fprintln(stdout, "yousure", version)
-		return 0
+	case slices.Equal(args, []string{"notes", "load"}):
+		err = load(dir, stdout)
+	case slices.Equal(args, []string{"notes", "save"}):
+		err = save(dir, getenv, stdin, stdout, stderr)
+	case slices.Equal(args, []string{"notes", "gaps"}):
+		err = gaps(dir, "", stdout, stderr)
+	case len(args) == 4 && slices.Equal(args[:3], []string{"notes", "gaps", "--base"}):
+		err = gaps(dir, args[3], stdout, stderr)
+	default:
+		fmt.Fprint(stderr, usage)
+		return 2
 	}
-	fmt.Fprint(stderr, usage)
-	return 2
+	if err != nil {
+		fmt.Fprintln(stderr, "yousure:", err)
+		return 1
+	}
+	return 0
+}
+
+func load(dir string, stdout io.Writer) error {
+	f, err := notes.Load(dir)
+	if err != nil {
+		return err
+	}
+	enc := json.NewEncoder(stdout)
+	enc.SetIndent("", "  ")
+	return enc.Encode(f)
+}
+
+func gaps(dir, base string, stdout, stderr io.Writer) error {
+	found, warnings, err := notes.Gaps(dir, base)
+	if err != nil {
+		return err
+	}
+	for _, w := range warnings {
+		fmt.Fprintln(stderr, "yousure: warning:", w)
+	}
+	enc := json.NewEncoder(stdout)
+	enc.SetIndent("", "  ")
+	return enc.Encode(found)
+}
+
+func save(dir string, getenv func(string) string, stdin io.Reader, stdout, stderr io.Writer) error {
+	data, err := io.ReadAll(stdin)
+	if err != nil {
+		return err
+	}
+	path, warnings, err := notes.Save(dir, data, transcript(getenv))
+	if err != nil {
+		return err
+	}
+	for _, w := range warnings {
+		fmt.Fprintln(stderr, "yousure: warning:", w)
+	}
+	fmt.Fprintln(stdout, "saved", path)
+	return nil
+}
+
+// transcript returns what was said in the current Claude Code session, or nil if
+// that cannot be read.
+func transcript(getenv func(string) string) notes.Said {
+	config := getenv("CLAUDE_CONFIG_DIR")
+	if config == "" {
+		config = filepath.Join(getenv("HOME"), ".claude")
+	}
+	t, err := session.Load(config, getenv("CLAUDE_CODE_SESSION_ID"))
+	if err != nil {
+		return nil // not a *Transcript, which would not compare equal to nil
+	}
+	return t
 }
