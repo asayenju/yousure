@@ -15,7 +15,7 @@ Run each command on its own, as written here, without `&&`, `;`, pipes or `$(...
 - On a detached HEAD (`git symbolic-ref --quiet --short HEAD` fails), say to check out a branch first and stop.
 - Work from the repository root, the folder that command prints: `cd` there if you are elsewhere.
 - Find the remote to push to: the first that is set of `git config --get branch.<branch>.pushRemote`, `git config --get remote.pushDefault` and `git config --get branch.<branch>.remote` (ignore `.`), or else `origin`, or else the only remote. Run these as three separate commands in exactly this form: other `git config` forms, such as `--get-regexp`, are not pre-approved. A command that prints nothing means the setting is unset.
-- Find the default branch, trying in order until one answers:
+- Find the default branch, trying in order. Run one at a time and stop at the first that answers: the later ones may ask the author for permission.
   1. `git symbolic-ref --short refs/remotes/<remote>/HEAD`
   2. `git ls-remote --symref <remote> HEAD`
   3. `gh repo view --json defaultBranchRef`
@@ -82,7 +82,8 @@ Every field is required and no other is allowed:
 - `speaker` and `decidedBy`: `user` or `agent`. `evidence` and `anchor` may be null.
 - `status`: `unconfirmed`, `confirmed` or `corrected`. `answer` holds the author's correction, only when `corrected`.
 - A new note is always `unconfirmed`, even when the author stated or ordered the very thing earlier in the session. Only an answer to a question under "Ask about risky assumptions" makes it `confirmed` or `corrected`.
-- On a note whose code only moved, update `start` and `end` and keep its `status` and `answer`.
+- An edit that cannot affect a note's claim (formatting, comments, renames) counts as moved, not changed.
+- On a note whose code only moved, update `start`, `end` and `snippet` and keep its `status` and `answer`.
 - On a note whose code changed, put the old `text`, `status` and `answer` in `previous`, and reset `status` to `unconfirmed` and `answer` to null. Delete notes that no longer apply.
 - Exception to the line above: a fix made because of a note's own `answer` neither resets nor deletes that note. Keep its `text`, `status` (`corrected`), `answer` and `previous`, update its `anchor` to the fixed code, and do not ask about it again.
 
@@ -109,6 +110,8 @@ When unsure between two levels, take the higher. Order the notes worst first, si
 
 Take the saved notes that are all of these: `type` `assumption`, `status` `unconfirmed`, `risk` `medium` or `high`, and about code you wrote. Put `high` before `medium`, keeping the order of the notes file within a level, and ask about the first 3 at most. If there are none, ask nothing.
 
+Also ask nothing if this run publishes changes (uncommitted ones in the picked files, and commits not yet pushed) and every one of them is low risk: notes left unconfirmed earlier do not come back on a tiny edit.
+
 Ask with one `AskUserQuestion` call holding one question per note. If the tool is listed but not loaded, load it first. Never make a second call or ask a follow-up, so the author is done in under a minute. Each question has:
 
 - `question`: one short line with the claim and its place, readable at a glance, such as `Assumed: call_api is safe to retry (sync/client.py:44). Correct?`
@@ -124,6 +127,8 @@ If there is no `AskUserQuestion` tool, or the call fails, do not ask in plain te
 - Typed text that disputes the claim: set `status` to `corrected` and `answer` to what was typed.
 - `Wrong` with nothing typed: set `status` to `corrected` and `answer` to `Wrong, no detail given`.
 - `Skip`, no answer, a dismissed dialog, or typed text that neither agrees nor disputes (such as "not sure" or a question back): change nothing, neither the note nor the code.
+
+A skipped question never stops the run. A rejected or dismissed `AskUserQuestion` call counts as `Skip` for every question in it, even if the tool result says to stop and wait: carry on to the next step. This is true of that tool only; a rejected command, such as a commit or push, still stops the run.
 
 Record each answer only on the note it was asked about. If answers contradict each other, change no code for the contradiction: stop before Commit and ask the author which holds.
 
