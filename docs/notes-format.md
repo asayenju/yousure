@@ -142,13 +142,19 @@ The check shows that the words were said, not that they support the reason.
 
 ### Risk
 
-These levels are provisional. [#9](https://github.com/asayenju/yousure/issues/9) will refine them.
+The level answers one question: if this claim is wrong, what happens? The size of the change and how sure the agent is do not matter.
 
-| Level | If the note is wrong |
+| Level | Use it when being wrong could |
 |---|---|
-| `high` | Data loss, duplicate side effects, a security hole or an outage |
-| `medium` | A user sees incorrect behavior |
-| `low` | The effect is cosmetic or internal |
+| `high` | Delete, overwrite or migrate stored data. Repeat a side effect, such as a retried or re-run payment, email or write. Open a security hole: login, permissions, secrets, or input reaching a query, shell or path. Send data outside. Crash, hang or corrupt shared state, including through a race |
+| `medium` | Otherwise change what a user or caller sees: conditions, bounds, defaults, error handling, the shape of output or an interface, dependency versions, removed or skipped tests |
+| `low` | Change nothing anyone sees: comments, formatting, doc wording, log text, renames with every caller updated |
+
+- When unsure between two levels, take the higher.
+- The same test applies to all four note types. For `rejected` and `verification`, ask what happens if that choice or that gap turns out to matter.
+- Examples: retrying a call that is not safe to repeat is `high`, an off-by-one in pagination is `medium`, and renaming a private variable is `low`.
+
+`notes save` rejects a lower level on a saved note while what it is about has not changed: its saved `snippet` is still in the file, or, for a note with no anchor, its `text` is the same. This catches a note being lowered to get past the quote check. It does not check the level a note starts with.
 
 ### Later runs
 
@@ -166,4 +172,4 @@ The agent reads the existing file first and edits notes in place, keeping each `
 
 ### Questions
 
-Ask about `assumption` notes that are `unconfirmed`, highest risk first, at most 3. A skipped question leaves the note `unconfirmed`.
+Ask about `assumption` notes that are `unconfirmed`, highest risk first, at most 3. Notes of the same level are asked in the order they appear in the file, so the agent keeps the worst first. A skipped question leaves the note `unconfirmed`.

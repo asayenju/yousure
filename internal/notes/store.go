@@ -48,7 +48,12 @@ func Save(dir string, data []byte, said Said) (path string, warnings []string, e
 		return "", nil, fmt.Errorf("notes: the file is for branch %q, but %q is checked out", f.Branch, branch)
 	}
 	path = notesPath(root, branch)
-	warnings, err = verify(f, previousFile(path), said)
+	old := previousFile(path)
+	if ids := lowered(root, f, old); len(ids) > 0 {
+		return "", nil, fmt.Errorf("notes: the risk on %s was lowered but what it is about has not changed: keep the saved level",
+			strings.Join(ids, ", "))
+	}
+	warnings, err = verify(f, old, said)
 	if err != nil {
 		return "", nil, fmt.Errorf("notes: %w", err)
 	}
