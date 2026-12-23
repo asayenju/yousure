@@ -106,6 +106,25 @@ func TestSaveKeepsNotesOutOfGit(t *testing.T) {
 	}
 }
 
+// A draft written for a save that is rejected holds session quotes, so git must
+// already ignore the folder.
+func TestRejectedSaveKeepsTheDraftOutOfGit(t *testing.T) {
+	dir := repo(t, "main")
+	if err := os.MkdirAll(filepath.Join(dir, ".prnotes"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	draft := []byte(`{"version": 2}`)
+	if err := os.WriteFile(filepath.Join(dir, ".prnotes", ".draft.json"), draft, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := Save(dir, draft, saidAll{}); err == nil {
+		t.Fatal("Save succeeded")
+	}
+	if status := git(t, dir, "status", "--porcelain"); status != "" {
+		t.Errorf("git status = %q, want clean", status)
+	}
+}
+
 func TestSaveRejectsAndKeepsTheOldFile(t *testing.T) {
 	tests := map[string]struct {
 		branch string // branch written in the rejected data

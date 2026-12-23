@@ -40,6 +40,11 @@ func Save(dir string, data []byte, said Said) (path string, warnings []string, e
 	if err != nil {
 		return "", nil, err
 	}
+	// Exclude before any check, so neither the notes nor a rejected draft in
+	// their folder is ever visible to git.
+	if err := exclude(root); err != nil {
+		return "", nil, err
+	}
 	f, err := Parse(data)
 	if err != nil {
 		return "", nil, err
@@ -60,10 +65,6 @@ func Save(dir string, data []byte, said Said) (path string, warnings []string, e
 	out, err := json.MarshalIndent(f, "", "  ")
 	if err != nil {
 		return "", nil, fmt.Errorf("notes: %w", err)
-	}
-	// Exclude first, so the file is never visible to git.
-	if err := exclude(root); err != nil {
-		return "", nil, err
 	}
 	if err := write(path, append(out, '\n')); err != nil {
 		return "", nil, fmt.Errorf("notes: %w", err)
