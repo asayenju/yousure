@@ -6,9 +6,11 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"path/filepath"
 	"slices"
 
 	"github.com/asayenju/yousure/internal/notes"
+	"github.com/asayenju/yousure/internal/session"
 )
 
 const version = "0.1.0"
@@ -22,11 +24,11 @@ commands:
 `
 
 func main() {
-	os.Exit(run(os.Args[1:], ".", os.Stdin, os.Stdout, os.Stderr))
+	os.Exit(run(os.Args[1:], ".", os.Getenv, os.Stdin, os.Stdout, os.Stderr))
 }
 
 // run carries out one command in the repository at dir and returns the exit code.
-func run(args []string, dir string, stdin io.Reader, stdout, stderr io.Writer) int {
+func run(args []string, dir string, getenv func(string) string, stdin io.Reader, stdout, stderr io.Writer) int {
 	var err error
 	switch {
 	case slices.Equal(args, []string{"version"}):
@@ -34,7 +36,7 @@ func run(args []string, dir string, stdin io.Reader, stdout, stderr io.Writer) i
 	case slices.Equal(args, []string{"notes", "load"}):
 		err = load(dir, stdout)
 	case slices.Equal(args, []string{"notes", "save"}):
-		err = save(dir, stdin, stdout)
+		err = save(dir, getenv, stdin, stdout, stderr)
 	default:
 		fmt.Fprint(stderr, usage)
 		return 2
@@ -56,15 +58,32 @@ func load(dir string, stdout io.Writer) error {
 	return enc.Encode(f)
 }
 
-func save(dir string, stdin io.Reader, stdout io.Writer) error {
+func save(dir string, getenv func(string) string, stdin io.Reader, stdout, stderr io.Writer) error {
 	data, err := io.ReadAll(stdin)
 	if err != nil {
 		return err
 	}
-	path, err := notes.Save(dir, data)
+	path, warnings, err := notes.Save(dir, data, transcript(getenv))
 	if err != nil {
 		return err
 	}
+	for _, w := range warnings {
+		fmt.Fprintln(stderr, "yousure: warning:", w)
+	}
 	fmt.Fprintln(stdout, "saved", path)
 	return nil
+}
+
+// transcript returns what was said in the current Claude Code session, or nil if
+// that cannot be read.
+func transcript(getenv func(string) string) notes.Said {
+	config := getenv("CLAUDE_CONFIG_DIR")
+	if config == "" {
+		config = filepath.Join(getenv("HOME"), ".claude")
+	}
+	t, err := session.Load(config, getenv("CLAUDE_CODE_SESSION_ID"))
+	if err != nil {
+		return nil // not a *Transcript, which would not compare equal to nil
+	}
+	return t
 }

@@ -74,6 +74,9 @@ func TestParseAccepts(t *testing.T) {
 		"corrected with an answer": func(_, n object) {
 			n["status"], n["answer"] = "corrected", "It is not safe"
 		},
+		"low risk decided by user without a quote": func(_, n object) {
+			n["risk"], n["decidedBy"] = "low", "user"
+		},
 		"modified note": func(_, n object) {
 			n["previous"] = object{"text": "Old claim", "status": "confirmed", "answer": nil}
 		},
@@ -116,6 +119,10 @@ func TestParseRejects(t *testing.T) {
 		"medium risk reason without a quote": {func(_, n object) {
 			n["risk"], n["why"] = "medium", "It seemed safe"
 		}, "no reason recorded"},
+		"decided by user, no quote": {func(_, n object) { n["decidedBy"] = "user" }, "decidedBy"},
+		"decided by user, agent quote": {func(_, n object) {
+			n["decidedBy"], n["evidence"] = "user", object{"speaker": "agent", "quote": "q"}
+		}, "decidedBy"},
 		"empty quote": {func(_, n object) {
 			n["evidence"] = object{"speaker": "user", "quote": ""}
 		}, "quote"},

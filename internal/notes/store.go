@@ -34,32 +34,36 @@ func Load(dir string) (*File, error) {
 }
 
 // Save checks data and writes it as the notes of the current branch. It returns
-// the path written.
-func Save(dir string, data []byte) (string, error) {
+// the path written. Quotes are checked against said; see verify.
+func Save(dir string, data []byte, said Said) (path string, warnings []string, err error) {
 	root, branch, err := locate(dir)
 	if err != nil {
-		return "", err
+		return "", nil, err
 	}
 	f, err := Parse(data)
 	if err != nil {
-		return "", err
+		return "", nil, err
 	}
 	if f.Branch != branch {
-		return "", fmt.Errorf("notes: the file is for branch %q, but %q is checked out", f.Branch, branch)
+		return "", nil, fmt.Errorf("notes: the file is for branch %q, but %q is checked out", f.Branch, branch)
+	}
+	path = notesPath(root, branch)
+	warnings, err = verify(f, previousFile(path), said)
+	if err != nil {
+		return "", nil, fmt.Errorf("notes: %w", err)
 	}
 	out, err := json.MarshalIndent(f, "", "  ")
 	if err != nil {
-		return "", fmt.Errorf("notes: %w", err)
+		return "", nil, fmt.Errorf("notes: %w", err)
 	}
 	// Exclude first, so the file is never visible to git.
 	if err := exclude(root); err != nil {
-		return "", err
+		return "", nil, err
 	}
-	path := notesPath(root, branch)
 	if err := write(path, append(out, '\n')); err != nil {
-		return "", fmt.Errorf("notes: %w", err)
+		return "", nil, fmt.Errorf("notes: %w", err)
 	}
-	return path, nil
+	return path, warnings, nil
 }
 
 func notesPath(root, branch string) string {

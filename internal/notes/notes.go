@@ -205,6 +205,9 @@ func (n *Note) validate() error {
 	if !oneLine(n.Text) {
 		return errors.New("text must be one non-empty line")
 	}
+	if n.Risk != "low" && n.DecidedBy == "user" && (n.Evidence == nil || n.Evidence.Speaker != "user") {
+		return errors.New("decidedBy is user, which needs a quote from the user")
+	}
 	if strings.TrimSpace(n.Why) == "" {
 		return fmt.Errorf("why is empty, use %q", NoReason)
 	}

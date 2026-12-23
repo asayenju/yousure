@@ -39,7 +39,7 @@ func TestSaveThenLoad(t *testing.T) {
 	for _, branch := range []string{"retry-sync", "feature/x"} {
 		t.Run(branch, func(t *testing.T) {
 			dir := repo(t, branch)
-			path, err := Save(dir, example(t, branch))
+			path, _, err := Save(dir, example(t, branch), saidAll{})
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -74,7 +74,7 @@ func TestSaveFromASubdirectoryWritesAtTheRoot(t *testing.T) {
 	if err := os.MkdirAll(sub, 0o755); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := Save(sub, example(t, "main")); err != nil {
+	if _, _, err := Save(sub, example(t, "main"), saidAll{}); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := os.Stat(filepath.Join(dir, ".prnotes", "main.json")); err != nil {
@@ -90,7 +90,7 @@ func TestSaveKeepsNotesOutOfGit(t *testing.T) {
 		t.Fatal(err)
 	}
 	for range 2 {
-		if _, err := Save(dir, example(t, "main")); err != nil {
+		if _, _, err := Save(dir, example(t, "main"), saidAll{}); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -119,7 +119,7 @@ func TestSaveRejectsAndKeepsTheOldFile(t *testing.T) {
 	for name, tt := range tests {
 		t.Run(name, func(t *testing.T) {
 			dir := repo(t, "main")
-			path, err := Save(dir, example(t, "main"))
+			path, _, err := Save(dir, example(t, "main"), saidAll{})
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -128,7 +128,7 @@ func TestSaveRejectsAndKeepsTheOldFile(t *testing.T) {
 				t.Fatal(err)
 			}
 			data := bytes.Replace(example(t, tt.branch), []byte(tt.old), []byte(tt.new), 1)
-			if _, err := Save(dir, data); err == nil || !strings.Contains(err.Error(), tt.want) {
+			if _, _, err := Save(dir, data, saidAll{}); err == nil || !strings.Contains(err.Error(), tt.want) {
 				t.Errorf("error = %v, want one mentioning %q", err, tt.want)
 			}
 			after, err := os.ReadFile(path)
@@ -153,7 +153,7 @@ func TestLoadAndSaveNeedABranch(t *testing.T) {
 			if _, err := Load(dir); err == nil {
 				t.Error("Load succeeded")
 			}
-			if _, err := Save(dir, example(t, "main")); err == nil {
+			if _, _, err := Save(dir, example(t, "main"), saidAll{}); err == nil {
 				t.Error("Save succeeded")
 			}
 		})
