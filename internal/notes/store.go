@@ -7,10 +7,11 @@ import (
 	"fmt"
 	"io/fs"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"slices"
 	"strings"
+
+	gitcmd "github.com/asayenju/yousure/internal/git"
 )
 
 // folder holds the notes, at the root of the repository.
@@ -78,15 +79,11 @@ func notesPath(root, branch string) string {
 
 // locate finds the repository root and the checked-out branch.
 func locate(dir string) (root, branch string, err error) {
-	root, err = gitOutput(dir, "rev-parse", "--show-toplevel")
+	root, branch, err = gitcmd.Locate(dir)
 	if err != nil {
-		return "", "", fmt.Errorf("notes: not inside a git repository: %w", err)
+		err = fmt.Errorf("notes: %w", err)
 	}
-	ref, err := gitOutput(dir, "symbolic-ref", "--quiet", "HEAD")
-	if err != nil {
-		return "", "", errors.New("notes: no branch is checked out (detached HEAD)")
-	}
-	return root, strings.TrimPrefix(ref, "refs/heads/"), nil
+	return root, branch, err
 }
 
 // exclude adds the notes folder to the repository's own ignore list, which
@@ -133,9 +130,4 @@ func write(path string, data []byte) error {
 	return os.Rename(tmp.Name(), path)
 }
 
-func gitOutput(dir string, args ...string) (string, error) {
-	cmd := exec.Command("git", args...)
-	cmd.Dir = dir
-	out, err := cmd.Output()
-	return strings.TrimSuffix(string(out), "\n"), err
-}
+func gitOutput(dir string, args ...string) (string, error) { return gitcmd.Output(dir, args...) }
