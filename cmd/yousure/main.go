@@ -23,7 +23,8 @@ commands:
   status                    print what /yousure needs to know about the repository
   branch <name>             create a branch and switch to it
   diff                      print the changes since the default branch
-  ship --title <t> --body-file <f> [--trailer <t>] [--include-default-commits] -- <files>
+  size -- <files>           warn if the PR would be big or hold two tasks
+  ship --title<t> --body-file <f> [--trailer <t>] [--include-default-commits] -- <files>
                             commit the files, push and open or update the PR
   notes load              print the notes of the current branch
   notes save                check notes read from stdin and save them
@@ -59,6 +60,8 @@ func run(args []string, dir string, getenv func(string) string, stdin io.Reader,
 			return 2
 		}
 		err = ship.Ship(dir, o, stdout)
+	case len(args) > 2 && args[0] == "size" && args[1] == "--":
+		err = ship.Size(dir, args[2:], stdout)
 	case slices.Equal(args, []string{"notes", "load"}):
 		err = load(dir, stdout)
 	case slices.Equal(args, []string{"notes", "save"}):

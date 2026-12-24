@@ -2,7 +2,7 @@
 name: yousure
 description: Record why the code changed, confirm risky assumptions, then commit, push and open a PR.
 disable-model-invocation: true
-allowed-tools: Bash(yousure status) Bash(yousure branch *) Bash(yousure diff) Bash(yousure notes *) Bash(yousure version) Edit(.prnotes/**)
+allowed-tools: Bash(yousure status) Bash(yousure branch *) Bash(yousure diff) Bash(yousure size *) Bash(yousure notes *) Bash(yousure version) Edit(.prnotes/**)
 ---
 
 Finish the task done in this session: record why the code changed, ask the author about the risky assumptions, commit the task's files, push and open a PR. The user asked for all of it by running this command, so do not ask before shipping: the only questions are the ones under "Ask about risky assumptions". Follow the steps in order. If one fails in a way it does not cover, stop and say what happened and what is left to do.
@@ -149,11 +149,13 @@ Add every file the fix changed to the picked files, and commit it even if there 
 
 If `unpushedDefault` held commits that were not made in this session, do not ship: list them, say that pushing this branch would publish them, and say what is left to do.
 
-Otherwise write the PR body to `.prnotes/.body.md` with the Write tool, then run one command that commits, pushes and opens or updates the PR:
+Otherwise first run `yousure size -- '<file>' '<file>'` with the files you are about to ship. If it prints a warning, show it to the author, with the tasks it lists, then carry on: it never stops the run. A follow-up or a fix to the same task is not a new intent, so do not add one for it in the notes.
+
+Then write the PR body to `.prnotes/.body.md` with the Write tool, then run one command that commits, pushes and opens or updates the PR:
 
 `yousure ship --title "<one line saying what the task did>" --body-file .prnotes/.body.md -- '<file>' '<file>'`
 
-- Name every picked file in single quotes, both names for a rename. If there is nothing uncommitted, name the files the branch's commits changed.
+- Name every picked file in single quotes, both names for a rename. `size` and `ship` take each name literally, so brackets and `*` need nothing more. If there is nothing uncommitted, name the files the branch's commits changed.
 - Keep `"`, `$` and backticks out of the title.
 - To add a trailer to the commit message, such as `Co-Authored-By`, give `--trailer "<line>"` before the `--`.
 - Add `--include-default-commits` only when every commit in `unpushedDefault` was made in this session.
