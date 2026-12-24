@@ -2,7 +2,7 @@
 
 A Claude Code plugin that records why the agent changed your code, asks you to confirm its riskiest assumptions, and puts both in the pull request.
 
-**Status:** skeleton only. `/yousure:yousure` does not write notes or open PRs yet. Progress is in [the issues](https://github.com/asayenju/yousure/issues).
+**Status:** early. `/yousure:yousure` writes notes, commits the task's files, pushes and opens a PR, but does not ask you any questions yet. Progress is in [the issues](https://github.com/asayenju/yousure/issues).
 
 ## Docs
 
