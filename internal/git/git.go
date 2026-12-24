@@ -2,11 +2,13 @@
 package git
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"os"
 	"os/exec"
 	"strings"
+	"time"
 )
 
 // Output runs git in dir and returns what it printed, without the final newline.
@@ -15,6 +17,23 @@ func Output(dir string, args ...string) (string, error) {
 	cmd := exec.Command("git", args...)
 	cmd.Dir = dir
 	cmd.Env = append(os.Environ(), "GIT_TERMINAL_PROMPT=0")
+	return output(cmd)
+}
+
+// Quiet is Output for asking a remote something that can be done without: no
+// password program is run, and it gives up after a while.
+func Quiet(dir string, args ...string) (string, error) {
+	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+	defer cancel()
+	cmd := exec.CommandContext(ctx, "git", args...)
+	cmd.Dir = dir
+	// An empty GIT_ASKPASS also stops core.askPass and SSH_ASKPASS being used.
+	cmd.Env = append(os.Environ(), "GIT_TERMINAL_PROMPT=0", "GIT_ASKPASS=", "SSH_ASKPASS=")
+	cmd.WaitDelay = 2 * time.Second
+	return output(cmd)
+}
+
+func output(cmd *exec.Cmd) (string, error) {
 	out, err := cmd.Output()
 	var exit *exec.ExitError
 	if errors.As(err, &exit) && len(exit.Stderr) > 0 {

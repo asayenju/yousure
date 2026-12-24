@@ -2,12 +2,14 @@
 package ship
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"os/exec"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/asayenju/yousure/internal/git"
 )
@@ -89,7 +91,8 @@ func inspect(dir string) (*State, error) {
 		return s, nil
 	}
 	// GitHub's name counts too, in case the remote's HEAD here is out of date.
-	s.OnDefault = branch == s.Default || branch == named
+	// Case is ignored: on macOS, Main and main are the same local branch.
+	s.OnDefault = strings.EqualFold(branch, s.Default) || strings.EqualFold(branch, named)
 	s.Base = s.Default
 	if s.Remote != "" && exists(root, "refs/remotes/"+s.Remote+"/"+s.Default) {
 		s.Base = s.Remote + "/" + s.Default
@@ -143,7 +146,7 @@ func defaultBranch(root, remote, named string) string {
 		if ref, err := git.Output(root, "symbolic-ref", "--quiet", prefix+"HEAD"); err == nil {
 			return strings.TrimPrefix(ref, prefix)
 		}
-		if out, err := git.Output(root, "ls-remote", "--symref", remote, "HEAD"); err == nil {
+		if out, err := git.Quiet(root, "ls-remote", "--symref", remote, "HEAD"); err == nil {
 			// The first line reads "ref: refs/heads/main\tHEAD".
 			if rest, ok := strings.CutPrefix(out, "ref: refs/heads/"); ok {
 				name, _, _ := strings.Cut(rest, "\t")
@@ -212,8 +215,11 @@ func changes(root string) ([]Change, error) {
 
 // gh runs the GitHub CLI and returns what it printed to stdout.
 func gh(root string, args ...string) (string, error) {
-	cmd := exec.Command("gh", args...)
+	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
+	defer cancel()
+	cmd := exec.CommandContext(ctx, "gh", args...)
 	cmd.Dir = root
+	cmd.WaitDelay = 2 * time.Second
 	out, err := cmd.Output()
 	var exit *exec.ExitError
 	if errors.As(err, &exit) && len(exit.Stderr) > 0 {

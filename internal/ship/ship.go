@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"time"
 	"unicode/utf8"
 
 	"github.com/asayenju/yousure/internal/git"
@@ -67,17 +68,8 @@ func Ship(dir string, o Options, w io.Writer) error {
 	}
 
 	if len(commit) > 0 {
-		if len(add) > 0 {
-			if err := run(s.Root, append([]string{"--literal-pathspecs", "add", "--"}, add...)...); err != nil {
-				return fmt.Errorf("could not stage the files: %w", err)
-			}
-		}
-		args := []string{"--literal-pathspecs", "commit", "-q", "-m", o.Title}
-		if o.Trailer != "" {
-			args = append(args, "-m", o.Trailer)
-		}
-		if err := run(s.Root, append(append(args, "--"), commit...)...); err != nil {
-			return fmt.Errorf("the commit failed, nothing was pushed: %w", err)
+		if err := makeCommit(s, o, add, commit); err != nil {
+			return err
 		}
 		fmt.Fprintln(w, "committed", strings.Join(commit, ", "))
 	}
@@ -86,9 +78,10 @@ func Ship(dir string, o Options, w io.Writer) error {
 		fmt.Fprintln(w, "there is no remote: left to do, push the branch and open the PR")
 		return nil
 	}
-	// The full refspec keeps push.default and an upstream such as main out of it.
+	// The full refspec keeps push.default and an upstream such as main out of it,
+	// and the flags keep settings from publishing tags or submodules.
 	ref := "refs/heads/" + s.Branch
-	if err := run(s.Root, "push", "-u", s.Remote, ref+":"+ref); err != nil {
+	if err := run(s.Root, "push", "--no-follow-tags", "--recurse-submodules=no", "-u", s.Remote, ref+":"+ref); err != nil {
 		return fmt.Errorf("committed, but the push failed: %w", err)
 	}
 	fmt.Fprintln(w, "pushed", s.Branch, "to", s.Remote)
@@ -114,10 +107,65 @@ func run(root string, args ...string) error {
 	cmd := exec.Command("git", args...)
 	cmd.Dir = root
 	cmd.Env = append(os.Environ(), "GIT_TERMINAL_PROMPT=0")
-	if out, err := cmd.CombinedOutput(); err != nil {
+	// A hook may leave a process running that holds the output open.
+	cmd.WaitDelay = 2 * time.Second
+	out, err := cmd.CombinedOutput()
+	if err != nil && !errors.Is(err, exec.ErrWaitDelay) {
 		return fmt.Errorf("%w\n%s", err, strings.TrimSpace(string(out)))
 	}
 	return nil
+}
+
+// literal marks each path so that git does not read it as a pattern. The global
+// --literal-pathspecs would do the same, but hooks would inherit it.
+func literal(paths []string) []string {
+	out := make([]string, len(paths))
+	for i, p := range paths {
+		out[i] = ":(literal)" + p
+	}
+	return out
+}
+
+// makeCommit commits the files, and takes the commit back if a hook put anything
+// else into it.
+func makeCommit(s *State, o Options, add, commit []string) error {
+	before, err := git.Output(s.Root, "rev-parse", "HEAD")
+	if err != nil {
+		return err
+	}
+	// Only new files need adding: commit takes the others itself, and leaves what
+	// was staged alone if it fails.
+	if len(add) > 0 {
+		if err := run(s.Root, append([]string{"add", "--"}, literal(add)...)...); err != nil {
+			return fmt.Errorf("could not stage the files: %w", err)
+		}
+	}
+	args := []string{"commit", "-q", "-m", o.Title}
+	if o.Trailer != "" {
+		args = append(args, "-m", o.Trailer)
+	}
+	if err := run(s.Root, append(append(args, "--"), literal(commit)...)...); err != nil {
+		return fmt.Errorf("the commit failed, nothing was pushed: %w", err)
+	}
+
+	out, err := git.Output(s.Root, "diff", "--name-only", "--no-renames", "-z", before, "HEAD", "--")
+	if err != nil {
+		return err
+	}
+	var extra []string
+	for _, f := range strings.Split(strings.TrimSuffix(out, "\x00"), "\x00") {
+		if f != "" && !slices.Contains(commit, f) {
+			extra = append(extra, f)
+		}
+	}
+	if len(extra) == 0 {
+		return nil
+	}
+	if err := run(s.Root, "reset", "-q", "--soft", before); err != nil {
+		return fmt.Errorf("a hook added %s to the commit, which could not be taken back: %w", strings.Join(extra, ", "), err)
+	}
+	return fmt.Errorf("a hook added %s to the commit, so it was taken back and nothing was pushed: "+
+		"the files are still staged. Name them too if they belong", strings.Join(extra, ", "))
 }
 
 func checkRepository(s *State) error {
@@ -171,7 +219,7 @@ func readBody(root string, o Options) (string, error) {
 		return "", err
 	}
 	squash := func(s string) string { return strings.Join(strings.Fields(s), " ") }
-	published := squash(o.Title + " " + text)
+	published := squash(o.Title + " " + o.Trailer + " " + text)
 	for _, n := range f.Notes {
 		if n.Evidence == nil {
 			continue
@@ -229,29 +277,26 @@ func plan(s *State, files []string) (add, commit []string, err error) {
 			continue
 		}
 		commit = append(commit, f)
-		// A change that is already staged needs no add, and add rejects a path
-		// that is gone from both the folder and the index.
-		if c.Path == f && c.Status[1] != ' ' {
+		if c.Status == "??" {
 			add = append(add, f)
 		}
 	}
 	return add, commit, nil
 }
 
-// checkClean accepts a file without changes only if git knows it, or knew it
-// before this branch removed it.
+// checkClean accepts a file without changes only if git knows it, or a commit on
+// this branch touched it before it went away.
 func checkClean(s *State, f string, onDisk bool) error {
 	if onDisk {
-		if _, err := git.Output(s.Root, "--literal-pathspecs", "ls-files", "--error-unmatch", "--", f); err != nil {
+		if _, err := git.Output(s.Root, "ls-files", "--error-unmatch", "--", ":(literal)"+f); err != nil {
 			return fmt.Errorf("%s is ignored by git, or its name is not spelled as git has it", f)
 		}
 		return nil
 	}
-	if from, err := forkPoint(s); err == nil {
-		for _, commit := range []string{"HEAD", from} {
-			if kind, err := git.Output(s.Root, "cat-file", "-t", commit+":"+f); err == nil && kind == "blob" {
-				return nil
-			}
+	if s.Base != "" && s.hasHead() {
+		out, err := git.Output(s.Root, "log", "--format=%h", s.Base+"..HEAD", "--", ":(literal)"+f)
+		if err == nil && out != "" {
+			return nil
 		}
 	}
 	return fmt.Errorf("%s: no such file", f)
@@ -262,6 +307,11 @@ func checkPushed(s *State, o Options) error {
 	if s.Remote == "" {
 		return nil
 	}
+	// Without it there is no telling which commits the remote already has.
+	if !exists(s.Root, "refs/remotes/"+s.Remote+"/"+s.Default) {
+		return fmt.Errorf("%s/%s is not here: run git fetch %s first (the default branch must be on the remote)",
+			s.Remote, s.Default, s.Remote)
+	}
 	if len(s.UnpushedDefault) > 0 && !o.IncludeDefaultCommits {
 		return fmt.Errorf("pushing would also publish these unpushed commits of %s:\n%s\n"+
 			"if they belong in this PR, add --include-default-commits",
@@ -271,7 +321,9 @@ func checkPushed(s *State, o Options) error {
 		return nil
 	}
 	// Every commit counts, since a file removed later is still in the history.
-	out, err := git.Output(s.Root, "log", "--format=", "--name-only", "--no-renames", "--diff-filter=AM", "-z", s.Base+"..HEAD", "--")
+	// For a merge, combined lists only what neither side already had.
+	out, err := git.Output(s.Root, "log", "--format=", "--name-only", "--no-renames", "--diff-merges=combined",
+		"--diff-filter=AMT", "-z", s.Base+"..HEAD", "--")
 	if err != nil {
 		return err
 	}
@@ -286,10 +338,18 @@ func checkPushed(s *State, o Options) error {
 // replaceSection puts section where the old one is in body, or at the end.
 func replaceSection(body, section string) string {
 	body = strings.ReplaceAll(body, "\r\n", "\n")
-	start := strings.Index(body, startMarker)
-	if start >= 0 {
-		if n := strings.Index(body[start:], endMarker); n >= 0 {
-			return body[:start] + strings.TrimSuffix(section, "\n") + body[start+n+len(endMarker):]
+	// A marker counts only as a whole line, so that text mentioning one is kept.
+	lines := strings.Split(body, "\n")
+	start := -1
+	for i, line := range lines {
+		switch strings.TrimSpace(line) {
+		case startMarker:
+			start = i
+		case endMarker:
+			if start >= 0 {
+				rest := append([]string{strings.TrimSuffix(section, "\n")}, lines[i+1:]...)
+				return strings.Join(append(lines[:start:start], rest...), "\n")
+			}
 		}
 	}
 	if body = strings.TrimRight(body, "\n"); body == "" {
@@ -301,6 +361,10 @@ func replaceSection(body, section string) string {
 func openOrUpdate(s *State, title, section string) (string, error) {
 	url, err := git.Output(s.Root, "remote", "get-url", "--push", s.Remote)
 	if err != nil {
+		return "", err
+	}
+	// Read again: the description may have been edited while hooks ran.
+	if s.PR, err = openPR(s.Root, url, s.Branch); err != nil {
 		return "", err
 	}
 	body := section

@@ -21,7 +21,7 @@ func Secret(file string) bool {
 	switch {
 	case name == ".env.example" || name == ".env.sample" || name == ".env.template":
 		return false
-	case name == ".env" || strings.HasPrefix(name, ".env."):
+	case strings.HasPrefix(name, ".env"):
 		return true
 	case slices.Contains([]string{"id_rsa", "id_dsa", "id_ecdsa", "id_ed25519", "credentials.json", ".netrc"}, name):
 		return true
@@ -76,7 +76,9 @@ func Diff(dir string, w io.Writer) error {
 	if err != nil {
 		return err
 	}
-	var show []string
+	// A path also matches what is under it, when a directory replaced a file, so
+	// the secret files are excluded by name as well.
+	var show, hide []string
 	fields := strings.Split(strings.TrimSuffix(out, "\x00"), "\x00")
 	for i := 0; i+1 < len(fields); {
 		n := 1
@@ -88,13 +90,16 @@ func Diff(dir string, w io.Writer) error {
 		switch {
 		case slices.ContainsFunc(paths, Secret):
 			fmt.Fprintf(w, "secret file changed, not shown: %s\n", paths[len(paths)-1])
+			for _, p := range paths {
+				hide = append(hide, ":(exclude,literal)"+p)
+			}
 		case !slices.ContainsFunc(paths, isNotes):
-			show = append(show, paths...)
+			show = append(show, literal(paths)...)
 		}
 	}
 	if len(show) > 0 {
-		args := []string{"--literal-pathspecs", "diff", "-M", "--no-color", "--no-ext-diff", "--no-textconv", from, "--"}
-		text, err := git.Output(s.Root, append(args, show...)...)
+		args := []string{"diff", "-M", "--no-color", "--no-ext-diff", "--no-textconv", from, "--"}
+		text, err := git.Output(s.Root, append(append(args, show...), hide...)...)
 		if err != nil {
 			return err
 		}
