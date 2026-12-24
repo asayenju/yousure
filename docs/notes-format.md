@@ -177,4 +177,4 @@ Ask about `assumption` notes that are `unconfirmed`, `medium` or `high`, and abo
 
 Nothing is asked if a run publishes changes (uncommitted ones in the task's files, and commits not yet pushed) and every one of them is low risk.
 
-A yes, or typed text that agrees, makes it `confirmed`. A no, or typed text that disputes the claim, makes it `corrected`, and the code is fixed before the commit. A skipped or dismissed question, or text that neither agrees nor disputes, leaves it `unconfirmed` and does not stop the run.
+A yes, or typed text that agrees, makes it `confirmed`. A no, or typed text that disputes the claim, makes it `corrected`, and the code is fixed before the commit. A skipped question, or text that neither agrees nor disputes, leaves it `unconfirmed` and does not stop the run. Pressing Esc on the question is different: it interrupts Claude and stops the run, so pick `Skip` to carry on.
