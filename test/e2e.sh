@@ -81,14 +81,32 @@ git remote set-head origin main
 base=$(git rev-parse HEAD)
 
 session=$(uuidgen | tr 'A-Z' 'a-z')
-ask() { # ask <session flag> <prompt>
-	claude -p "$2" "$1" "$session" \
+run_claude() { # run_claude <session flag> <more arguments>
+	flag=$1
+	shift
+	claude -p "$flag" "$session" "$@" \
 		--plugin-dir "$plugin" --setting-sources project,local --strict-mcp-config \
-		--model "${E2E_MODEL:-sonnet}" --max-budget-usd 2 --output-format json \
+		--model "${E2E_MODEL:-sonnet}" --max-budget-usd 2 \
 		--permission-mode acceptEdits \
 		--allowedTools 'Bash(git switch *)' 'Bash(git push *)' 'Bash(gh *)' \
-		'Bash(git --literal-pathspecs add *)' 'Bash(git --literal-pathspecs commit *)' \
-		</dev/null >"$tmp/reply.json" || { cat "$tmp/reply.json"; return 1; }
+		'Bash(git --literal-pathspecs add *)' 'Bash(git --literal-pathspecs commit *)'
+}
+ask() { # ask <session flag> <prompt>
+	run_claude "$1" "$2" --output-format json </dev/null >"$tmp/reply.json" ||
+		{ cat "$tmp/reply.json"; return 1; }
+	report
+}
+# Like ask, but the session has the question tool and every message is kept in
+# stream.jsonl. No one answers: the input ends after the prompt.
+ask_watched() { # ask_watched <session flag> <prompt>
+	jq -nc --arg p "$2" '{type: "user", message: {role: "user", content: $p}}' |
+		run_claude "$1" --input-format stream-json --output-format stream-json --verbose \
+			--permission-prompt-tool stdio >"$tmp/stream.jsonl" ||
+		{ tail -n 3 "$tmp/stream.jsonl"; return 1; }
+	jq -c 'select(.type == "result")' "$tmp/stream.jsonl" >"$tmp/reply.json"
+	report
+}
+report() {
 	# Only the commands that change something are approved above, so anything
 	# else must get through on the skill's own allowed-tools.
 	jq -r '"--- reply:", .result, "--- denied: \(.permission_denials | map(.tool_name + " " + (.tool_input | tostring)))", "--- cost: \(.total_cost_usd) USD, \(.duration_ms / 1000) s"' "$tmp/reply.json"
@@ -150,8 +168,52 @@ check "unanswered assumptions stay unconfirmed" jq -e \
 	'all(.notes[] | select(.type == "assumption"); .status == "unconfirmed" and .answer == null)' "$notes"
 check "PR marks them unconfirmed" grep -qiw unconfirmed "$FAKE_GH/body"
 
-echo "--- gh calls:"
-cat "$FAKE_GH/calls"
-echo "--- PR body:"
-cat "$FAKE_GH/body" 2>/dev/null || echo "(none)"
+show_pr() {
+	echo "--- gh calls:"
+	cat "$FAKE_GH/calls"
+	echo "--- PR body:"
+	cat "$FAKE_GH/body" 2>/dev/null || echo "(none)"
+}
+show_pr
+
+# A tiny edit on the same branch: reformat and comment the line of one saved
+# assumption. That note is marked confirmed by hand first, as if the author had
+# answered, and the others stay unconfirmed. This time the session has the
+# question tool, and calling it fails the run.
+id=$(jq -r '[.notes[] | select(.type == "assumption" and .risk != "low" and .anchor.file == "app.py")]
+	| sort_by(.risk != "high") | .[0].id // empty' "$notes")
+[ -n "$id" ] || { echo "FAIL: no risky assumption in app.py to build on" >&2; exit 1; }
+line=$(jq -r --arg id "$id" '.notes[] | select(.id == $id) | .anchor.start' "$notes")
+jq --arg id "$id" '(.notes[] | select(.id == $id)) |= (.status = "confirmed" | .risk = "high")' "$notes" >"$tmp/notes.json"
+cp "$tmp/notes.json" "$notes"
+before=$(git rev-parse HEAD)
+rm -f "$FAKE_GH/open" "$FAKE_GH/title" "$FAKE_GH/body"
+: >"$FAKE_GH/calls"
+: >"$tmp/denials"
+ask --resume "In app.py, reformat line $line without changing what it does, by splitting it over several lines inside its parentheses, and add a comment above it. Change nothing else. Use your file tools, not the shell, and do not commit."
+ask_watched --resume "/yousure:yousure"
+
+same_code() { # app.py changed, but parses to the same program
+	! git diff --quiet "$before" HEAD -- app.py &&
+		git show "$before:app.py" >"$tmp/before.py" &&
+		git show HEAD:app.py >"$tmp/after.py" &&
+		python3 -I -c 'import ast, sys
+a, b = (ast.dump(ast.parse(open(f).read())) for f in sys.argv[1:])
+sys.exit(a != b)' "$tmp/before.py" "$tmp/after.py"
+}
+
+echo "--- checks: tiny edit (note $id, line $line)"
+check "no permission denials" test "$(tr '\n' ' ' <"$tmp/denials")" = "0 0 "
+check "the question tool was there" jq -se \
+	'any(.[]; .type == "system" and .subtype == "init" and (.tools | index("AskUserQuestion")))' "$tmp/stream.jsonl"
+check "no question asked" jq -se \
+	'all(.[] | select(.type == "assistant") | .message.content[]; .name != "AskUserQuestion")' "$tmp/stream.jsonl"
+check "only formatting and comments changed" same_code
+check "commit has only app.py" test "$(git diff --name-only "$before" HEAD | tr '\n' ' ')" = "app.py "
+check "branch pushed" test "$(git --git-dir="$tmp/remote.git" rev-parse --verify -q "refs/heads/$branch")" = "$(git rev-parse HEAD)"
+check "PR created" grep -q '^pr create' "$FAKE_GH/calls"
+check "the confirmed note stays confirmed" jq -e --arg id "$id" 'any(.notes[]; .id == $id and .status == "confirmed")' "$notes"
+check "an unconfirmed risky assumption was there to ask" jq -e \
+	'any(.notes[]; .type == "assumption" and .risk != "low" and .status == "unconfirmed")' "$notes"
+show_pr
 exit "$failed"
