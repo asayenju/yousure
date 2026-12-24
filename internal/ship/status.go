@@ -88,7 +88,8 @@ func inspect(dir string) (*State, error) {
 	if s.Default == "" {
 		return s, nil
 	}
-	s.OnDefault = branch == s.Default
+	// GitHub's name counts too, in case the remote's HEAD here is out of date.
+	s.OnDefault = branch == s.Default || branch == named
 	s.Base = s.Default
 	if s.Remote != "" && exists(root, "refs/remotes/"+s.Remote+"/"+s.Default) {
 		s.Base = s.Remote + "/" + s.Default

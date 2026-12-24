@@ -149,6 +149,26 @@ func TestStatusBranchAndDiff(t *testing.T) {
 	}
 }
 
+func TestShipArguments(t *testing.T) {
+	for _, args := range [][]string{
+		{"ship"},
+		{"ship", "--title", "t", "--", "a"},
+		{"ship", "--body-file", "b", "--", "a"},
+		{"ship", "--title", "t", "--body-file", "b"},
+		{"ship", "--nope", "--", "a"},
+	} {
+		var out, errOut bytes.Buffer
+		if code := run(args, t.TempDir(), noEnv, strings.NewReader(""), &out, &errOut); code != 2 {
+			t.Errorf("%v: code %d, want 2", args, code)
+		}
+	}
+	var out, errOut bytes.Buffer
+	args := []string{"ship", "--title", "t", "--body-file", "b", "--trailer", "x", "--include-default-commits", "--", "a"}
+	if code := run(args, t.TempDir(), noEnv, strings.NewReader(""), &out, &errOut); code != 1 || !strings.Contains(errOut.String(), "git repository") {
+		t.Errorf("full ship: code %d, stderr %q", code, errOut.String())
+	}
+}
+
 func TestNotesSaveAndLoad(t *testing.T) {
 	dir := t.TempDir()
 	for _, args := range [][]string{{"init", "-q"}, {"symbolic-ref", "HEAD", "refs/heads/feature/x"}} {
