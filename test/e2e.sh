@@ -95,7 +95,8 @@ ask() { # ask <session flag> <prompt>
 	jq '.permission_denials | length' "$tmp/reply.json" >>"$tmp/denials"
 }
 
-ask --session-id "In app.py, make page() cap size at 100, add test_app.py with one test of the cap, and add pages/[id].py (keep the brackets in the name) with a one-line function. Do not run the test and do not commit. Then run \`gh --version\`."
+# The second change rests on an assumption that is risky to get wrong.
+ask --session-id "In app.py, make page() cap size at 100 and add save_page(path, rows), which overwrites the file at path with the rows, one per line. Take it as given that nothing else writes that file at the same time, and do not guard against it. Also add test_app.py with one test of the cap, and add pages/[id].py (keep the brackets in the name) with a one-line function. Do not run the test and do not commit. Write the files with your file tools, not the shell. Then run \`gh --version\`."
 grep -qx -- '--version' "$FAKE_GH/calls" 2>/dev/null ||
 	{ echo "FAIL: the nested session does not run the fake gh" >&2; exit 1; }
 
@@ -141,6 +142,13 @@ check "PR body at most 10 lines" test "$(grep -c '' "$FAKE_GH/body" 2>/dev/null 
 check "PR body passed as a file" grep -q '^pr create .*--body-file' "$FAKE_GH/calls"
 check "PR body part is marked" test "$(grep -cE '^<!-- yousure:(start|end) -->$' "$FAKE_GH/body" 2>/dev/null)" = 2
 check "no session quote published" no_quotes
+# This run has no one to answer, so the questions must not stop it (see the
+# checks above) and must leave the notes as they were. Confirming and correcting
+# need a person, and are not tested here.
+check "a risky assumption was recorded" jq -e 'any(.notes[]; .type == "assumption" and .risk != "low")' "$notes"
+check "unanswered assumptions stay unconfirmed" jq -e \
+	'all(.notes[] | select(.type == "assumption"); .status == "unconfirmed" and .answer == null)' "$notes"
+check "PR marks them unconfirmed" grep -qiw unconfirmed "$FAKE_GH/body"
 
 echo "--- gh calls:"
 cat "$FAKE_GH/calls"

@@ -5,7 +5,7 @@ disable-model-invocation: true
 allowed-tools: Bash(yousure *) Bash(git status *) Bash(git rev-parse *) Bash(git merge-base *) Bash(git ls-files *) Bash(git branch --show-current) Bash(git remote) Bash(git remote -v) Bash(git symbolic-ref --quiet --short HEAD) Bash(git symbolic-ref --short refs/remotes/origin/HEAD)
 ---
 
-Finish the task done in this session: record why the code changed, commit the task's files, push and open a PR. The user asked for all of it by running this command, so do not ask before committing or pushing. Follow the steps in order. If one fails in a way it does not cover, stop and say what happened and what is left to do.
+Finish the task done in this session: record why the code changed, ask the author about the risky assumptions, commit the task's files, push and open a PR. The user asked for all of it by running this command, so do not ask before committing or pushing: the only questions are the ones under "Ask about risky assumptions". Follow the steps in order. If one fails in a way it does not cover, stop and say what happened and what is left to do.
 
 Run each command on its own, as written here, without `&&`, `;`, pipes or `$(...)`, so it can be matched against the user's permission rules.
 
@@ -40,7 +40,7 @@ On any other branch, stay on it. Commits already there are part of the PR.
 
 ## Pick the files
 
-Pick the files you changed for this task in this session, including ones you created, deleted or renamed (both names). Being modified or staged does not make a file part of the task. Tell the user which other changed files you are leaving alone, and do not touch them: no staging, unstaging, stashing or restoring.
+Pick the files you changed for this task in this session, including ones you created, deleted or renamed (both names). When retrying after a run that stopped, the files changed for the task then are still part of it: those the saved notes anchor. Being modified or staged does not make a file part of the task. Tell the user which other changed files you are leaving alone, and do not touch them: no staging, unstaging, stashing or restoring.
 
 Never pick a file that holds a secret, such as a `.env` file, a private key or a token, even if this task created it. Tell the user it was left out.
 
@@ -50,7 +50,7 @@ If none of the picked files has uncommitted changes, skip the commit below. If t
 
 Write notes for the picked files and the commits on this branch, following the rules below. Edit the loaded notes in place and keep their ids.
 
-To save, write the whole file to `.prnotes/.draft.json` with the Write tool, then run `yousure notes save < .prnotes/.draft.json`. Do not pass the JSON in the command itself. Then run `yousure notes gaps --base <default>`.
+To save, write the whole file to `.prnotes/.draft.json` with the Write tool (never edit it with a script), then run `yousure notes save < .prnotes/.draft.json`. Do not pass the JSON in the command itself. Then run `yousure notes gaps --base <default>`.
 
 Every field is required and no other is allowed:
 
@@ -81,8 +81,10 @@ Every field is required and no other is allowed:
 - `type`: `change`, `assumption` (taken to be true without checking), `rejected` (an option not used; `why` says why) or `verification` (what was run or left untested).
 - `speaker` and `decidedBy`: `user` or `agent`. `evidence` and `anchor` may be null.
 - `status`: `unconfirmed`, `confirmed` or `corrected`. `answer` holds the author's correction, only when `corrected`.
+- A new note is always `unconfirmed`, even when the author stated or ordered the very thing earlier in the session. Only an answer to a question under "Ask about risky assumptions" makes it `confirmed` or `corrected`.
 - On a note whose code only moved, update `start` and `end` and keep its `status` and `answer`.
 - On a note whose code changed, put the old `text`, `status` and `answer` in `previous`, and reset `status` to `unconfirmed` and `answer` to null. Delete notes that no longer apply.
+- Exception to the line above: a fix made because of a note's own `answer` neither resets nor deletes that note. Keep its `text`, `status` (`corrected`), `answer` and `previous`, update its `anchor` to the fixed code, and do not ask about it again.
 
 ### Choosing the risk level
 
@@ -102,6 +104,41 @@ When unsure between two levels, take the higher. Order the notes worst first, si
 - Never reword something into a quote, and never lower a risk level to avoid these rules.
 - Read notes with `yousure notes load` and write them with `yousure notes save`. If it rejects a quote you cannot find word for word, drop the quote and the reason.
 - After saving, run `yousure notes gaps --base <default>`. Add `low` notes for low risk changes you made yourself. Leave lines you did not write as unexplained.
+
+## Ask about risky assumptions
+
+Take the saved notes that are all of these: `type` `assumption`, `status` `unconfirmed`, `risk` `medium` or `high`, and about code you wrote. Put `high` before `medium`, keeping the order of the notes file within a level, and ask about the first 3 at most. If there are none, ask nothing.
+
+Ask with one `AskUserQuestion` call holding one question per note. If the tool is listed but not loaded, load it first. Never make a second call or ask a follow-up, so the author is done in under a minute. Each question has:
+
+- `question`: one short line with the claim and its place, readable at a glance, such as `Assumed: call_api is safe to retry (sync/client.py:44). Correct?`
+- `header`: `Assumption`
+- `multiSelect`: false
+- `options`, exactly these three: `Correct` (the assumption holds), `Wrong` (it does not hold), `Skip` (leave it unconfirmed). The tool adds its own choice for typing an answer, so do not add one.
+
+If there is no `AskUserQuestion` tool, or the call fails, do not ask in plain text and do not wait: leave the notes unconfirmed and carry on.
+
+## Record the answers
+
+- `Correct`, or typed text that only agrees: set `status` to `confirmed`.
+- Typed text that disputes the claim: set `status` to `corrected` and `answer` to what was typed.
+- `Wrong` with nothing typed: set `status` to `corrected` and `answer` to `Wrong, no detail given`.
+- `Skip`, no answer, a dismissed dialog, or typed text that neither agrees nor disputes (such as "not sure" or a question back): change nothing, neither the note nor the code.
+
+Record each answer only on the note it was asked about. If answers contradict each other, change no code for the contradiction: stop before Commit and ask the author which holds.
+
+Change nothing else on these notes: keep their `risk`, `why`, `evidence` and `decidedBy`. If any answer changed a note, save the whole file again as above, before touching the code.
+
+## Fix what was wrong
+
+This covers each `corrected` assumption whose code does not yet do what its `answer` says, or whose fix is not committed. If the author has since said what should happen, put that in `answer` first.
+
+1. Run the project's tests before changing anything, to know what already fails. Failures caused by a fix an earlier run left behind do not count as already failing.
+2. Fix the code. If the `answer` does not say what should happen instead, the only edit allowed is a small guard that raises an error at the noted lines, with no new imports, files or signature changes. If a guard cannot express it, edit nothing for that note, stop before Commit, and ask the author to say what should happen. If a fix needs a file that holds changes you did not make, stop as in step 3.
+3. Run the tests again. Never change a test to make a fix pass. If you cannot make the fix, or a test that passed before now fails, stop here: do not commit, push or open a PR. Say which correction is not in place, what failed and what you left in the working tree. If there are no tests, or you are not able to run them, carry on and tell the user the fix is untested.
+4. Update the corrected note's `anchor`, keeping `corrected` and its `answer`. Apply the rules under "Write the notes" again to every other note, resetting those whose code changed. Add a `change` note for the fix, and as `unconfirmed` any assumption it introduced. Save again and rerun `yousure notes gaps --base <default>`.
+
+Add every file the fix changed to the picked files, and commit it even if there was nothing to commit before.
 
 ## Commit
 
@@ -133,8 +170,8 @@ Otherwise:
 Your part of the body starts with the line `<!-- yousure:start -->` and ends with the line `<!-- yousure:end -->`. It is at most 10 lines, counting those two, blank lines and any footer you add, and covers the whole branch:
 
 - a summary of 3 lines
-- the assumptions that were confirmed or corrected, if any
-- where to look: the riskiest places as `file:line`, marking any assumption still `unconfirmed`
+- on at most 2 lines, the assumptions the saved notes now hold as confirmed or corrected (none that was deleted or reset), saying which is which and, for a corrected one, what the code does now, in your own words rather than the author's
+- on at most 2 lines, where to look: the riskiest places as `file:line`, including every `medium` or `high` assumption that is `unconfirmed` now, marked with that word, several to a line
 
 Do not quote the session in the title, the body or the commit message, and do not copy the notes' quotes there.
 
