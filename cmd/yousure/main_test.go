@@ -117,6 +117,58 @@ func TestNotesGaps(t *testing.T) {
 	}
 }
 
+func TestStatusBranchAndDiff(t *testing.T) {
+	dir := t.TempDir()
+	for _, args := range [][]string{{"init", "-q"}, {"symbolic-ref", "HEAD", "refs/heads/main"}} {
+		cmd := exec.Command("git", args...)
+		cmd.Dir = dir
+		if out, err := cmd.CombinedOutput(); err != nil {
+			t.Fatalf("git %v: %v\n%s", args, err, out)
+		}
+	}
+	if err := os.WriteFile(filepath.Join(dir, "a.txt"), []byte("hello\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	call := func(args ...string) (int, string, string) {
+		var out, errOut bytes.Buffer
+		code := run(args, dir, noEnv, strings.NewReader(""), &out, &errOut)
+		return code, out.String(), errOut.String()
+	}
+
+	if code, _, errOut := call("branch", "task"); code != 0 {
+		t.Fatalf("branch: %q", errOut)
+	}
+	if code, out, errOut := call("status"); code != 0 || !strings.Contains(out, `"branch": "task"`) || !strings.Contains(out, `"path": "a.txt"`) {
+		t.Errorf("status: code %d, stdout %q, stderr %q", code, out, errOut)
+	}
+	if code, out, errOut := call("diff"); code != 0 || !strings.Contains(out, "+hello") {
+		t.Errorf("diff: code %d, stdout %q, stderr %q", code, out, errOut)
+	}
+	if code, _, _ := call("branch"); code != 2 {
+		t.Errorf("branch without a name: code %d, want 2", code)
+	}
+}
+
+func TestShipArguments(t *testing.T) {
+	for _, args := range [][]string{
+		{"ship"},
+		{"ship", "--title", "t", "--", "a"},
+		{"ship", "--body-file", "b", "--", "a"},
+		{"ship", "--title", "t", "--body-file", "b"},
+		{"ship", "--nope", "--", "a"},
+	} {
+		var out, errOut bytes.Buffer
+		if code := run(args, t.TempDir(), noEnv, strings.NewReader(""), &out, &errOut); code != 2 {
+			t.Errorf("%v: code %d, want 2", args, code)
+		}
+	}
+	var out, errOut bytes.Buffer
+	args := []string{"ship", "--title", "t", "--body-file", "b", "--trailer", "x", "--include-default-commits", "--", "a"}
+	if code := run(args, t.TempDir(), noEnv, strings.NewReader(""), &out, &errOut); code != 1 || !strings.Contains(errOut.String(), "git repository") {
+		t.Errorf("full ship: code %d, stderr %q", code, errOut.String())
+	}
+}
+
 func TestNotesSaveAndLoad(t *testing.T) {
 	dir := t.TempDir()
 	for _, args := range [][]string{{"init", "-q"}, {"symbolic-ref", "HEAD", "refs/heads/feature/x"}} {

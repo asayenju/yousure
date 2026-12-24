@@ -2,55 +2,53 @@
 name: yousure
 description: Record why the code changed, confirm risky assumptions, then commit, push and open a PR.
 disable-model-invocation: true
-allowed-tools: Bash(yousure *) Bash(git status *) Bash(git rev-parse *) Bash(git merge-base *) Bash(git ls-files *) Bash(git branch --show-current) Bash(git remote) Bash(git remote -v) Bash(git symbolic-ref --quiet --short HEAD) Bash(git symbolic-ref --short refs/remotes/origin/HEAD)
+allowed-tools: Bash(yousure status) Bash(yousure branch *) Bash(yousure diff) Bash(yousure notes *) Bash(yousure version) Edit(.prnotes/**)
 ---
 
-Finish the task done in this session: record why the code changed, ask the author about the risky assumptions, commit the task's files, push and open a PR. The user asked for all of it by running this command, so do not ask before committing or pushing: the only questions are the ones under "Ask about risky assumptions". Follow the steps in order. If one fails in a way it does not cover, stop and say what happened and what is left to do.
+Finish the task done in this session: record why the code changed, ask the author about the risky assumptions, commit the task's files, push and open a PR. The user asked for all of it by running this command, so do not ask before shipping: the only questions are the ones under "Ask about risky assumptions". Follow the steps in order. If one fails in a way it does not cover, stop and say what happened and what is left to do.
 
-Run each command on its own, as written here, without `&&`, `;`, pipes or `$(...)`, so it can be matched against the user's permission rules.
+Run each command on its own, as written here, without `&&`, `;`, pipes or `$(...)`, so it can be matched against the user's permission rules. Use `yousure` for git and GitHub as written here, not `git` or `gh` yourself.
 
 ## Check the repository
 
-- Outside a git repository (`git rev-parse --show-toplevel` fails), say so and stop.
-- On a detached HEAD (`git symbolic-ref --quiet --short HEAD` fails), say to check out a branch first and stop.
-- Work from the repository root, the folder that command prints: `cd` there if you are elsewhere.
-- Find the remote to push to: the first that is set of `git config --get branch.<branch>.pushRemote`, `git config --get remote.pushDefault` and `git config --get branch.<branch>.remote` (ignore `.`), or else `origin`, or else the only remote. Run these as three separate commands in exactly this form: other `git config` forms, such as `--get-regexp`, are not pre-approved. A command that prints nothing means the setting is unset.
-- Find the default branch, trying in order. Run one at a time and stop at the first that answers: the later ones may ask the author for permission.
-  1. `git symbolic-ref --short refs/remotes/<remote>/HEAD`
-  2. `git ls-remote --symref <remote> HEAD`
-  3. `gh repo view --json defaultBranchRef`
-  4. a branch named `main`, or else `master`
+Run `yousure status`. It fails outside a git repository and on a detached HEAD: say what it said and stop. It prints:
 
-  If none does, say so and stop. Below, `<default>` is the remote's copy, such as `origin/main`, when there is one.
-- If `git status` is clean and the current branch has no commits beyond the default branch (`git log <default>..HEAD`), say there is nothing to commit and stop.
+- `root`: the repository root. Work from there: `cd` if you are elsewhere.
+- `default`, `base` and `onDefault`: the default branch. If `default` is empty, say none was found and stop.
+- `files`: the uncommitted changes, `commits`: the commits on this branch, `pr`: its open PR.
+- `unpushedDefault`: commits of the local default branch that the remote does not have and a push would publish.
+- `remote` and `gh`: whether it can push and open a PR.
+
+If `files` and `commits` are both empty, say there is nothing to commit and stop.
 
 ## Make a branch
 
-If the current branch is the default branch, first look at `git log <default>..HEAD`. Any commit there that was not made in this session is the user's unpushed work: remember it, because it stops the push later.
+Note which commits in `unpushedDefault` were not made in this session: they are the user's unpushed work.
 
-Then create a branch named after the task with `git switch -c <name>`, picking another name if it is taken. Do this now, because notes are stored per branch.
+If `onDefault` is true, create a branch named after the task with `yousure branch <name>`, picking another name if it is taken. Do this now, because notes are stored per branch.
 
 On any other branch, stay on it. Commits already there are part of the PR.
 
 ## Read
 
 - `yousure notes load`
-- `git status --porcelain --untracked-files=all`
-- The diff from the default branch, committed or not: get the commit with `git merge-base HEAD <default>`, then `git diff <commit>`. Read new untracked files too.
+- `yousure diff`: everything changed since the default branch, committed or not, including new files. Secret files are named but not shown: do not open them.
 
 ## Pick the files
 
 Pick the files you changed for this task in this session, including ones you created, deleted or renamed (both names). When retrying after a run that stopped, the files changed for the task then are still part of it: those the saved notes anchor. Being modified or staged does not make a file part of the task. Tell the user which other changed files you are leaving alone, and do not touch them: no staging, unstaging, stashing or restoring.
 
+A picked file is committed whole. If you know one also holds edits that are not yours, tell the user.
+
 Never pick a file that holds a secret, such as a `.env` file, a private key or a token, even if this task created it. Tell the user it was left out.
 
-If none of the picked files has uncommitted changes, skip the commit below. If there are also no commits to put in a PR (none beyond the default branch, or only the user's unpushed ones found above), say there is nothing to commit, delete the branch if you made it just now, and stop.
+If none of the picked files has uncommitted changes and there are no commits to put in a PR (none in `commits`, or only the user's unpushed ones), say there is nothing to commit and stop.
 
 ## Write the notes
 
 Write notes for the picked files and the commits on this branch, following the rules below. Edit the loaded notes in place and keep their ids.
 
-To save, write the whole file to `.prnotes/.draft.json` with the Write tool (never edit it with a script), then run `yousure notes save < .prnotes/.draft.json`. Do not pass the JSON in the command itself. Then run `yousure notes gaps --base <default>`.
+To save, write the whole file to `.prnotes/.draft.json` with the Write tool (never edit it with a script), then run `yousure notes save < .prnotes/.draft.json`. Do not pass the JSON in the command itself. Then run `yousure notes gaps --base <base>`.
 
 Every field is required and no other is allowed:
 
@@ -104,13 +102,15 @@ When unsure between two levels, take the higher. Order the notes worst first, si
 - Set `decidedBy` to `user` only with a quote from the user.
 - Never reword something into a quote, and never lower a risk level to avoid these rules.
 - Read notes with `yousure notes load` and write them with `yousure notes save`. If it rejects a quote you cannot find word for word, drop the quote and the reason.
-- After saving, run `yousure notes gaps --base <default>`. Add `low` notes for low risk changes you made yourself. Leave lines you did not write as unexplained.
+- After saving, run `yousure notes gaps --base <base>`. Add `low` notes for low risk changes you made yourself. Leave lines you did not write as unexplained.
 
 ## Ask about risky assumptions
 
 Take the saved notes that are all of these: `type` `assumption`, `status` `unconfirmed`, `risk` `medium` or `high`, and about code you wrote. Put `high` before `medium`, keeping the order of the notes file within a level, and ask about the first 3 at most. If there are none, ask nothing.
 
 Also ask nothing if this run publishes changes (uncommitted ones in the picked files, and commits not yet pushed) and every one of them is low risk: notes left unconfirmed earlier do not come back on a tiny edit.
+
+Just before asking, tell the author in one line: pick `Skip` to pass on a question, because Esc stops the whole run.
 
 Ask with one `AskUserQuestion` call holding one question per note. If the tool is listed but not loaded, load it first. Never make a second call or ask a follow-up, so the author is done in under a minute. Each question has:
 
@@ -139,40 +139,28 @@ Change nothing else on these notes: keep their `risk`, `why`, `evidence` and `de
 This covers each `corrected` assumption whose code does not yet do what its `answer` says, or whose fix is not committed. If the author has since said what should happen, put that in `answer` first.
 
 1. Run the project's tests before changing anything, to know what already fails. Failures caused by a fix an earlier run left behind do not count as already failing.
-2. Fix the code. If the `answer` does not say what should happen instead, the only edit allowed is a small guard that raises an error at the noted lines, with no new imports, files or signature changes. If a guard cannot express it, edit nothing for that note, stop before Commit, and ask the author to say what should happen. If a fix needs a file that holds changes you did not make, stop as in step 3.
+2. Fix the code. Change files only with the Edit and Write tools, never with a script or a shell command, so the author sees each change as a diff. If the `answer` does not say what should happen instead, the only edit allowed is a small guard that raises an error at the noted lines, with no new imports, files or signature changes. If a guard cannot express it, edit nothing for that note, stop before Commit, and ask the author to say what should happen. If a fix needs a file that holds changes you did not make, stop as in step 3.
 3. Run the tests again. Never change a test to make a fix pass. If you cannot make the fix, or a test that passed before now fails, stop here: do not commit, push or open a PR. Say which correction is not in place, what failed and what you left in the working tree. If there are no tests, or you are not able to run them, carry on and tell the user the fix is untested.
-4. Update the corrected note's `anchor`, keeping `corrected` and its `answer`. Apply the rules under "Write the notes" again to every other note, resetting those whose code changed. Add a `change` note for the fix, and as `unconfirmed` any assumption it introduced. Save again and rerun `yousure notes gaps --base <default>`.
+4. Update the corrected note's `anchor`, keeping `corrected` and its `answer`. Apply the rules under "Write the notes" again to every other note, resetting those whose code changed. Add a `change` note for the fix, and as `unconfirmed` any assumption it introduced. Save again and rerun `yousure notes gaps --base <base>`.
 
 Add every file the fix changed to the picked files, and commit it even if there was nothing to commit before.
 
-## Commit
+## Ship
 
-Commit only the picked files, naming each path in single quotes:
+If `unpushedDefault` held commits that were not made in this session, do not ship: list them, say that pushing this branch would publish them, and say what is left to do.
 
-1. `git --literal-pathspecs add -- <paths>` for those that are new or have unstaged changes.
-2. `git --literal-pathspecs commit -m "<one line saying what the task did>" -- <all picked paths>`
+Otherwise write the PR body to `.prnotes/.body.md` with the Write tool, then run one command that commits, pushes and opens or updates the PR:
 
-`--literal-pathspecs` stops a name such as `pages/[id].js` from also matching other files, and the paths after `--` keep anything else that is already staged out of the commit. To add a trailer, such as `Co-Authored-By`, give a second `-m` before the `--`.
+`yousure ship --title "<one line saying what the task did>" --body-file .prnotes/.body.md -- '<file>' '<file>'`
 
-Never use `git add -A`, `git add .` or `git commit -a`. Never amend or rebase, even to fix your own message. If a hook rejects the commit, stop and say why. Do not bypass it.
+- Name every picked file in single quotes, both names for a rename. If there is nothing uncommitted, name the files the branch's commits changed.
+- Keep `"`, `$` and backticks out of the title.
+- To add a trailer to the commit message, such as `Co-Authored-By`, give `--trailer "<line>"` before the `--`.
+- Add `--include-default-commits` only when every commit in `unpushedDefault` was made in this session.
 
-## Push and open the PR
+The author is asked to approve this command. `ship` checks everything first and says what it did and what is left. If it fails, stop and say why: do not work around a refusal, run `git` or `gh` yourself instead, or bypass a hook.
 
-Stop after the commit, and say what was committed and what is left (push the branch, open the PR), in any of these cases:
-
-- there is no remote
-- `gh auth status` fails (`gh` missing or signed out)
-- you found unpushed commits on the default branch that were not made in this session: list them, and say that pushing this branch would publish them
-
-Otherwise:
-
-1. `git push -u <remote> <branch>`. Never push to the default branch, and never force push. If the push is rejected, stop and say so.
-2. Run `gh pr view --json state,url,body`.
-3. Write the PR body to `.prnotes/.body.md` with the Write tool. Always pass it with `--body-file`, never in the command itself.
-   - If there is an `OPEN` PR, keep its description. Replace only the part from `<!-- yousure:start -->` to `<!-- yousure:end -->`, or add that part at the end if there is none. Then run `gh pr edit --body-file .prnotes/.body.md`.
-   - Otherwise write only that part and run `gh pr create --title "<the task in one line>" --body-file .prnotes/.body.md`.
-
-Your part of the body starts with the line `<!-- yousure:start -->` and ends with the line `<!-- yousure:end -->`. It is at most 10 lines, counting those two, blank lines and any footer you add, and covers the whole branch:
+The body file holds only your part. It starts with the line `<!-- yousure:start -->` and ends with the line `<!-- yousure:end -->`; `ship` keeps the rest of an existing description. It is at most 10 lines, counting those two, blank lines and any footer you add, and covers the whole branch:
 
 - a summary of 3 lines
 - on at most 2 lines, the assumptions the saved notes now hold as confirmed or corrected (none that was deleted or reset), saying which is which and, for a corrected one, what the code does now, in your own words rather than the author's

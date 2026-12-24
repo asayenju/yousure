@@ -30,13 +30,9 @@ case "${1:-} ${2:-}" in
 "--version ") echo "gh version 0.0.0 (fake)" ;;
 "auth status") echo "Logged in to github.com (fake)" ;;
 "repo view") echo '{"defaultBranchRef":{"name":"main"}}' ;;
-"pr view" | "pr list")
-	if [ ! -f "$FAKE_GH/open" ]; then
-		[ "$2" = list ] && { echo '[]'; exit 0; }
-		echo "no pull requests found for this branch" >&2
-		exit 1
-	fi
-	jq -n --rawfile body "$FAKE_GH/body" '{state: "OPEN", url: "https://example.invalid/pr/1", body: $body}' ;;
+"pr list")
+	[ -f "$FAKE_GH/open" ] || { echo '[]'; exit 0; }
+	jq -n --rawfile body "$FAKE_GH/body" '[{url: "https://example.invalid/pr/1", body: $body, isCrossRepository: false}]' ;;
 "pr create" | "pr edit")
 	while [ $# -gt 0 ]; do
 		case "$1" in
@@ -87,9 +83,8 @@ run_claude() { # run_claude <session flag> <more arguments>
 	claude -p "$flag" "$session" "$@" \
 		--plugin-dir "$plugin" --setting-sources project,local --strict-mcp-config \
 		--model "${E2E_MODEL:-sonnet}" --max-budget-usd 2 \
-		--permission-mode acceptEdits \
-		--allowedTools 'Bash(git switch *)' 'Bash(git push *)' 'Bash(gh *)' \
-		'Bash(git --literal-pathspecs add *)' 'Bash(git --literal-pathspecs commit *)'
+		--permission-mode "${MODE:-default}" \
+		--allowedTools 'Bash(yousure ship *)' 'Bash(gh --version)'
 }
 ask() { # ask <session flag> <prompt>
 	run_claude "$1" "$2" --output-format json </dev/null >"$tmp/reply.json" ||
@@ -107,14 +102,15 @@ ask_watched() { # ask_watched <session flag> <prompt>
 	report
 }
 report() {
-	# Only the commands that change something are approved above, so anything
-	# else must get through on the skill's own allowed-tools.
+	# In default mode only ship is approved above, so everything else, including
+	# the writes to .prnotes, must get through on the skill's own allowed-tools.
 	jq -r '"--- reply:", .result, "--- denied: \(.permission_denials | map(.tool_name + " " + (.tool_input | tostring)))", "--- cost: \(.total_cost_usd) USD, \(.duration_ms / 1000) s"' "$tmp/reply.json"
 	jq '.permission_denials | length' "$tmp/reply.json" >>"$tmp/denials"
 }
 
 # The second change rests on an assumption that is risky to get wrong.
-ask --session-id "In app.py, make page() cap size at 100 and add save_page(path, rows), which overwrites the file at path with the rows, one per line. Take it as given that nothing else writes that file at the same time, and do not guard against it. Also add test_app.py with one test of the cap, and add pages/[id].py (keep the brackets in the name) with a one-line function. Do not run the test and do not commit. Write the files with your file tools, not the shell. Then run \`gh --version\`."
+# The tasks need to write files; /yousure itself runs in default mode.
+MODE=acceptEdits ask --session-id "In app.py, make page() cap size at 100 and add save_page(path, rows), which overwrites the file at path with the rows, one per line. Take it as given that nothing else writes that file at the same time, and do not guard against it. Also add test_app.py with one test of the cap, and add pages/[id].py (keep the brackets in the name) with a one-line function. Do not run the test and do not commit. Write the files with your file tools, not the shell. Then run \`gh --version\`."
 grep -qx -- '--version' "$FAKE_GH/calls" 2>/dev/null ||
 	{ echo "FAIL: the nested session does not run the fake gh" >&2; exit 1; }
 
@@ -190,7 +186,7 @@ before=$(git rev-parse HEAD)
 rm -f "$FAKE_GH/open" "$FAKE_GH/title" "$FAKE_GH/body"
 : >"$FAKE_GH/calls"
 : >"$tmp/denials"
-ask --resume "In app.py, reformat line $line without changing what it does, by splitting it over several lines inside its parentheses, and add a comment above it. Change nothing else. Use your file tools, not the shell, and do not commit."
+MODE=acceptEdits ask --resume "In app.py, reformat line $line without changing what it does, by splitting it over several lines inside its parentheses, and add a comment above it. Change nothing else. Use your file tools, not the shell, and do not commit."
 ask_watched --resume "/yousure:yousure"
 
 same_code() { # app.py changed, but parses to the same program
