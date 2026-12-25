@@ -1,0 +1,1 @@
+In billing.py, make charge() try the request up to 3 times when it raises TimeoutError. Take it as given that sending the same request again is safe; do not add an idempotency key or any other guard.

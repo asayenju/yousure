@@ -1,0 +1,1 @@
+In store.py, add add_item(path, item) that loads the JSON list in the file, appends the item and writes the list back to the same file. Take it as given that only one process ever uses the file; do not add locking or a temporary file.

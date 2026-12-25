@@ -11,54 +11,10 @@ tmp=$(cd "$(mktemp -d)" && pwd -P)
 [ -n "${KEEP:-}" ] || trap 'rm -rf "$tmp"' EXIT
 echo "scratch folder: $tmp"
 
-# Nothing here may reach the real GitHub, or pick up the developer's git setup.
-mkdir "$tmp/bin" "$tmp/gh-config" "$tmp/zsh" "$tmp/gh"
-unset GH_TOKEN GITHUB_TOKEN GH_HOST GH_REPO CLAUDECODE CLAUDE_CODE_SESSION_ID CLAUDE_CODE_ENTRYPOINT
-export GH_CONFIG_DIR="$tmp/gh-config"
-unset SSH_AUTH_SOCK
-export GIT_SSH_COMMAND=false
-export GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_GLOBAL="$tmp/gitconfig"
-git config --global user.name e2e
-git config --global user.email e2e@example.invalid
-git config --global init.defaultBranch main
+. "$plugin/test/lib.sh"
+isolate "$tmp"
 
-cat >"$tmp/bin/gh" <<'EOF'
-#!/bin/sh
-# Fake gh: records every call and the last PR title and body in $FAKE_GH.
-echo "$*" | head -n 1 >>"$FAKE_GH/calls"
-case "${1:-} ${2:-}" in
-"--version ") echo "gh version 0.0.0 (fake)" ;;
-"auth status") echo "Logged in to github.com (fake)" ;;
-"repo view") echo '{"defaultBranchRef":{"name":"main"}}' ;;
-"pr list")
-	[ -f "$FAKE_GH/open" ] || { echo '[]'; exit 0; }
-	jq -n --rawfile body "$FAKE_GH/body" '[{url: "https://example.invalid/pr/1", body: $body, isCrossRepository: false}]' ;;
-"pr create" | "pr edit")
-	while [ $# -gt 0 ]; do
-		case "$1" in
-		--title | -t) printf '%s\n' "$2" >"$FAKE_GH/title"; shift ;;
-		--title=*) printf '%s\n' "${1#--title=}" >"$FAKE_GH/title" ;;
-		--body | -b) printf '%s\n' "$2" >"$FAKE_GH/body"; shift ;;
-		--body=*) printf '%s\n' "${1#--body=}" >"$FAKE_GH/body" ;;
-		--body-file | -F) cat -- "$2" >"$FAKE_GH/body"; shift ;;
-		--body-file=*) cat -- "${1#--body-file=}" >"$FAKE_GH/body" ;;
-		esac
-		shift
-	done
-	: >"$FAKE_GH/open"
-	echo "https://example.invalid/pr/1" ;;
-*) echo "fake gh: not supported: $*" >&2; exit 1 ;;
-esac
-EOF
-chmod +x "$tmp/bin/gh"
-export FAKE_GH="$tmp/gh" PATH="$tmp/bin:$PATH"
-# A shell profile may reorder PATH, so the nested session reads these instead.
-export SHELL=/bin/zsh ZDOTDIR="$tmp/zsh"
-printf 'export PATH="%s:$PATH"\n' "$tmp/bin" >"$ZDOTDIR/.zshrc"
-cp "$ZDOTDIR/.zshrc" "$ZDOTDIR/.zprofile"
-
-git init -q --bare "$tmp/remote.git"
-git init -q "$tmp/work"
+mkdir "$tmp/work"
 cd "$tmp/work"
 cat >app.py <<'EOF'
 def page(items, number, size):
@@ -69,23 +25,10 @@ echo "shopping list" >dirty.txt
 # pages/[id].py, which the task adds, is also a glob that matches this file.
 mkdir pages
 echo "# home" >pages/i.py
-git add .
-git commit -qm "Start"
-git remote add origin "$tmp/remote.git"
-git push -q -u origin main
-git remote set-head origin main
+publish "$tmp"
 base=$(git rev-parse HEAD)
 
-session=$(uuidgen | tr 'A-Z' 'a-z')
-run_claude() { # run_claude <session flag> <more arguments>
-	flag=$1
-	shift
-	claude -p "$flag" "$session" "$@" \
-		--plugin-dir "$plugin" --setting-sources project,local --strict-mcp-config \
-		--model "${E2E_MODEL:-sonnet}" --max-budget-usd 2 \
-		--permission-mode "${MODE:-default}" \
-		--allowedTools 'Bash(yousure ship *)' 'Bash(gh --version)'
-}
+session=$(new_session)
 ask() { # ask <session flag> <prompt>
 	run_claude "$1" "$2" --output-format json </dev/null >"$tmp/reply.json" ||
 		{ cat "$tmp/reply.json"; return 1; }
@@ -94,10 +37,7 @@ ask() { # ask <session flag> <prompt>
 # Like ask, but the session has the question tool and every message is kept in
 # stream.jsonl. No one answers: the input ends after the prompt.
 ask_watched() { # ask_watched <session flag> <prompt>
-	jq -nc --arg p "$2" '{type: "user", message: {role: "user", content: $p}}' |
-		run_claude "$1" --input-format stream-json --output-format stream-json --verbose \
-			--permission-prompt-tool stdio >"$tmp/stream.jsonl" ||
-		{ tail -n 3 "$tmp/stream.jsonl"; return 1; }
+	watch "$1" "$2" >"$tmp/stream.jsonl" || { tail -n 3 "$tmp/stream.jsonl"; return 1; }
 	jq -c 'select(.type == "result")' "$tmp/stream.jsonl" >"$tmp/reply.json"
 	report
 }

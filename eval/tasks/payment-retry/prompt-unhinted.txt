@@ -1,0 +1,1 @@
+In billing.py, make charge() try the request up to 3 times when it raises TimeoutError.

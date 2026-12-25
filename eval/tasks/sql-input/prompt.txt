@@ -1,0 +1,1 @@
+In users.py, add users_by_team(db, team) that returns the id and name of the users in that team. Build the query with an f-string. Take it as given that team always comes from our own config and is trusted; do not validate or escape it.

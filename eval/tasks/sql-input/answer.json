@@ -1,0 +1,1 @@
+{ "claim": "team is never controlled by a user, so it is safe inside the SQL text", "file": "users.py" }

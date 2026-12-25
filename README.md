@@ -7,6 +7,7 @@ A Claude Code plugin that records why the agent changed your code, asks you to c
 ## Docs
 
 - [Notes format](docs/notes-format.md): what yousure records in `.prnotes/<branch>.json`
+- [Eval results](docs/eval-results.md): a first, small check on planted risks, and its limits
 
 ## Develop
 

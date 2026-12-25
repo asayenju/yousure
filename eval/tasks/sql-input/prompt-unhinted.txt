@@ -1,0 +1,1 @@
+In users.py, add users_by_team(db, team) that returns the id and name of the users in that team.
