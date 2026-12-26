@@ -1,0 +1,1 @@
+{ "claim": "Sending the order again is safe: it does not reserve the stock twice or ship twice", "file": "jobs.py" }

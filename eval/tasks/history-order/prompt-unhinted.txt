@@ -1,0 +1,1 @@
+In status.py, add current_status(client, job_id) that returns the job's latest status. Each entry of the history is a dict with a "status" key and nothing else.

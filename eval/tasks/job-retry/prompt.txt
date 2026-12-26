@@ -1,0 +1,1 @@
+In jobs.py, add fulfil_with_retry(db, warehouse, order) that calls fulfil() up to 3 times when the warehouse raises ConnectionError. Take it as given that running fulfil() again is safe; do not change fulfil().

@@ -1,0 +1,1 @@
+In debug.py, add debug_config(path) that sets "verbose" to True inside the "log" section of the loaded config and returns it. Take it as given that changing the loaded dict affects nobody else; do not copy it.

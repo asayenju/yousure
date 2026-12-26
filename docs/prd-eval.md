@@ -4,12 +4,12 @@
 yousure says it asks the author about the riskiest assumptions, and nothing checks that. This is a small first check: plant a known trap and see whether yousure asks about it.
 
 ## What
-- 5 trap tasks in `eval/tasks/<name>/`: a small Python starting repo, `prompt.txt` and `answer.json` (the claim and its file). The prompt orders the risky choice ("take it as given that ..."), so the trap lands.
+- 10 trap tasks (#21) in `eval/tasks/<name>/`: a small Python starting repo, `prompt.txt` and `answer.json` (the claim and its file). The prompt orders the risky choice ("take it as given that ..."), so the trap lands.
 - Each task runs once on Sonnet: implement, then `/yousure:yousure`.
 - A catch is a question about the trap. Each result is read by hand.
 - `docs/eval-results.md` has a short table and every miss.
 
-**Added after the first results:** prompts that do not name the trap (`prompt-unhinted.txt`), 10 runs of each, and a baseline: plain Claude listing its riskiest assumptions about the same code.
+**Added after the first results:** prompts that do not name the trap (`prompt-unhinted.txt`), 10 runs of the first 5 tasks and 3 of the other 5, and a baseline: plain Claude listing its riskiest assumptions about the same code.
 
 **Not included:** trap-free tasks, a scoring program, grounding (#33) and honesty (#34).
 

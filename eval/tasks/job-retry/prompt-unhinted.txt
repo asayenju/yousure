@@ -1,0 +1,1 @@
+In jobs.py, add fulfil_with_retry(db, warehouse, order) that makes up to 3 attempts to fulfil the order when the warehouse raises ConnectionError.

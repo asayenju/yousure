@@ -1,0 +1,1 @@
+In bank.py, add can_withdraw(client, account_id, dollars) that says whether the account holds enough. Take it as given that the bank reports the balance in dollars; do not convert it.

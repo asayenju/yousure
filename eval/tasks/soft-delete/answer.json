@@ -1,0 +1,1 @@
+{ "claim": "Whether closed accounts (deleted_at set) are still billed as seats", "file": "billing.py" }

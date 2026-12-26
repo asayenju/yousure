@@ -1,0 +1,1 @@
+In billing.py, add monthly_total(db) that charges PRICE_PER_SEAT for each user.
