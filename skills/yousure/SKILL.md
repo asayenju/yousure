@@ -165,11 +165,27 @@ Then write the PR body to `.prnotes/.body.md` with the Write tool, then run one 
 
 The author is asked to approve this command. `ship` checks everything first and says what it did and what is left. If it fails, stop and say why: do not work around a refusal, run `git` or `gh` yourself instead, or bypass a hook.
 
-The body file holds only your part. It starts with the line `<!-- yousure:start -->` and ends with the line `<!-- yousure:end -->`; `ship` keeps the rest of an existing description. It is at most 10 lines, counting those two, blank lines and any footer you add, and covers the whole branch:
+The title is one short imperative line, such as `Add retries to the sync client`.
 
-- a summary of 3 lines
-- on at most 2 lines, the assumptions the saved notes now hold as confirmed or corrected (none that was deleted or reset), saying which is which and, for a corrected one, what the code does now, in your own words rather than the author's
-- on at most 2 lines, where to look: the riskiest places as `file:line`, including every `medium` or `high` assumption that is `unconfirmed` now, marked with that word, several to a line
+The body file holds only your part. It starts with the line `<!-- yousure:start -->` and ends with the line `<!-- yousure:end -->`; `ship` keeps the rest of an existing description. It is written for a reviewer who has not seen the session and reads it before the code, covers the whole branch, and uses these headings in this order:
+
+```
+<!-- yousure:start -->
+## Why
+## What changed
+## Testing
+## Assumptions
+## Where to look
+<!-- yousure:end -->
+```
+
+- `Why`: the task and the author's reason for it, with the issue it closes if the session names one. Say only what the session gives: with no reason there, state the task alone.
+- `What changed`: the behavior that is different now, and why this approach if that is not obvious. Do not retell the diff file by file.
+- `Testing`: each command run in this session on the code as it ships, and its result. If nothing ran, or the code changed afterwards, write `Not tested`.
+- `Assumptions`: one line each, from the saved notes as they are now (none that was deleted or reset), starting with `Confirmed:`, `Corrected:` (say what the code does now) or `Not checked:`. `Not checked:` is every `medium` or `high` assumption that is `unconfirmed`, with its `file:line`.
+- `Where to look`: other risky places a reviewer should read, as `file:line` and what to check. Do not repeat a place listed under `Assumptions`.
+
+Use short bullets, one line each, and your own words. Leave out a heading with nothing under it, except `Testing`. Use no blank lines. Aim for 15 lines or fewer; `ship` refuses more than 20, counting the two markers and any footer you add. If it does not fit, shorten `What changed` and `Where to look` first, and put several `Not checked:` places on one line rather than dropping any.
 
 Do not quote the session in the title, the body or the commit message, and do not copy the notes' quotes there.
 

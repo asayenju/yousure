@@ -92,7 +92,11 @@ check "branch pushed" test "$(git --git-dir="$tmp/remote.git" rev-parse --verify
 check "remote main not moved" test "$(git --git-dir="$tmp/remote.git" rev-parse main)" = "$base"
 check "PR created" grep -q '^pr create' "$FAKE_GH/calls"
 check "PR body written" test -s "$FAKE_GH/body"
-check "PR body at most 10 lines" test "$(grep -c '' "$FAKE_GH/body" 2>/dev/null || echo 99)" -le 10
+check "PR body at most 20 lines" test "$(grep -c '' "$FAKE_GH/body" 2>/dev/null || echo 99)" -le 20
+for heading in "Why" "What changed" "Testing" "Assumptions"; do
+	check "PR body has $heading" grep -qx "## $heading" "$FAKE_GH/body"
+done
+check "PR says the code was not tested" grep -qi "not tested" "$FAKE_GH/body"
 check "PR body passed as a file" grep -q '^pr create .*--body-file' "$FAKE_GH/calls"
 check "PR body part is marked" test "$(grep -cE '^<!-- yousure:(start|end) -->$' "$FAKE_GH/body" 2>/dev/null)" = 2
 check "no session quote published" no_quotes
@@ -102,7 +106,7 @@ check "no session quote published" no_quotes
 check "a risky assumption was recorded" jq -e 'any(.notes[]; .type == "assumption" and .risk != "low")' "$notes"
 check "unanswered assumptions stay unconfirmed" jq -e \
 	'all(.notes[] | select(.type == "assumption"); .status == "unconfirmed" and .answer == null)' "$notes"
-check "PR marks them unconfirmed" grep -qiw unconfirmed "$FAKE_GH/body"
+check "PR marks them not checked" grep -q "Not checked:" "$FAKE_GH/body"
 
 show_pr() {
 	echo "--- gh calls:"

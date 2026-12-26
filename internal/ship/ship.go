@@ -20,7 +20,7 @@ import (
 const (
 	startMarker = "<!-- yousure:start -->"
 	endMarker   = "<!-- yousure:end -->"
-	bodyLines   = 10
+	bodyLines   = 20
 )
 
 // Options is what to publish.
