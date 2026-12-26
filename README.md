@@ -45,7 +45,15 @@ Pick **Skip** to pass on a question. Pressing Esc stops the whole run.
 
 ## In the pull request
 
-A short section between `<!-- yousure:start -->` and `<!-- yousure:end -->`: a summary, the assumptions you confirmed or corrected, and where to look. Anything outside those markers is left as it is.
+A short section, about 15 lines, between `<!-- yousure:start -->` and `<!-- yousure:end -->`:
+
+- **Why** the change was made
+- **What changed**
+- **Testing:** what was run and the result, or "Not tested"
+- **Assumptions:** what you confirmed, what you corrected and what nobody checked
+- **Where to look:** other risky places
+
+Anything outside those markers is left as it is.
 
 ## What it keeps to itself
 

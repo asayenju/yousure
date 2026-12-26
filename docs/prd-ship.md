@@ -22,7 +22,7 @@ The title and file list are on the command line, so the one prompt shows what wi
 ### `ship` rules
 All checks run before anything changes.
 - Refuses: detached HEAD, the default branch, a merge/rebase/cherry-pick in progress, a path outside the repo, a secret file (`.env*` except examples, `*.pem`, `*.key`, `*.p12`, SSH keys, `credentials.json`, `.netrc`), anything in `.prnotes/`.
-- Refuses a body over 10 lines, without the `yousure` markers, or a title or body quoting the notes' evidence.
+- Refuses a body over 20 lines (10 until the headed layout of #55), without the `yousure` markers, or a title or body quoting the notes' evidence.
 - Refuses to push commits that sit on local `main` but not on the remote, unless `--include-default-commits` is given. That flag shows in the prompt.
 - Commits only the named files (`--literal-pathspecs`), whole. Hooks run; a hook failure stops. No amend, rebase, force or `--no-verify`.
 - Git never waits for a password (`GIT_TERMINAL_PROMPT=0`).
