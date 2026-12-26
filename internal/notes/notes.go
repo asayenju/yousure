@@ -64,6 +64,8 @@ type Anchor struct {
 	Start   int    `json:"start"`
 	End     int    `json:"end"`
 	Snippet string `json:"snippet"`
+	// Hash identifies the text of the lines. Save writes it; see stale.go.
+	Hash string `json:"hash,omitempty"`
 }
 
 // Previous is a note as it was before its last change.

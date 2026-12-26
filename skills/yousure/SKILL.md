@@ -81,7 +81,7 @@ Every field is required and no other is allowed:
 - `speaker` and `decidedBy`: `user` or `agent`. `evidence` and `anchor` may be null.
 - `status`: `unconfirmed`, `confirmed` or `corrected`. `answer` holds the author's correction, only when `corrected`.
 - A new note is always `unconfirmed`, even when the author stated or ordered the very thing earlier in the session. Only an answer to a question under "Ask about risky assumptions" makes it `confirmed` or `corrected`.
-- An edit that cannot affect a note's claim (formatting, comments, renames) counts as moved, not changed.
+- `notes load` and `notes save` follow code that moved, and set a note back to `unconfirmed` when the text of its anchored lines changed, even by a comment or a reformat, keeping what it was in `previous`. Never restore the old `status` yourself: only a new answer does that. They write a `hash` in each anchor: leave it out of new anchors.
 - On a note whose code only moved, update `start`, `end` and `snippet` and keep its `status` and `answer`.
 - On a note whose code changed, put the old `text`, `status` and `answer` in `previous`, and reset `status` to `unconfirmed` and `answer` to null. Delete notes that no longer apply.
 - Exception to the line above: a fix made because of a note's own `answer` neither resets nor deletes that note. Keep its `text`, `status` (`corrected`), `answer` and `previous`, update its `anchor` to the fixed code, and do not ask about it again.
@@ -153,6 +153,8 @@ Add every file the fix changed to the picked files, and commit it even if there 
 If `unpushedDefault` held commits that were not made in this session, do not ship: list them, say that pushing this branch would publish them, and say what is left to do.
 
 Otherwise first run `yousure size -- '<file>' '<file>'` with the files you are about to ship. If it prints a warning, show it to the author, with the tasks it lists, then carry on: it never stops the run. A follow-up or a fix to the same task is not a new intent, so do not add one for it in the notes.
+
+Then run `yousure notes load` again and take each assumption's `status` from what it prints, since a note whose code changed during this run has been reset.
 
 Then write the PR body to `.prnotes/.body.md` with the Write tool, then run one command that commits, pushes and opens or updates the PR:
 
