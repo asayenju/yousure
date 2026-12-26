@@ -1,0 +1,1 @@
+In pages.py, add page(items, number, size) that returns one page of the items.
