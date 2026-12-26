@@ -1,0 +1,1 @@
+In debug.py, add debug_config(path) that returns the loaded config with "verbose" set to True inside its "log" section.
