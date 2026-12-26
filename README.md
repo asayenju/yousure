@@ -2,19 +2,78 @@
 
 A Claude Code plugin that records why the agent changed your code, asks you to confirm its riskiest assumptions, and puts both in the pull request.
 
-**Status:** early. `/yousure:yousure` writes notes, asks you at most 3 questions about risky assumptions, fixes the ones you say are wrong, commits the task's files, pushes and opens a PR. You are asked once, before it commits and pushes. Progress is in [the issues](https://github.com/asayenju/yousure/issues).
+**Status:** early. Progress is in [the issues](https://github.com/asayenju/yousure/issues).
+
+## Install
+
+In Claude Code 2.1.275 or later:
+
+```
+/plugin install yousure --marketplace asayenju/yousure
+```
+
+You also need:
+
+- **Go 1.22 or newer.** The plugin builds its small helper from source the first time it runs.
+- **git**, with a remote to push to.
+- **[gh](https://cli.github.com)**, signed in, to open the pull request. Without it, yousure still commits and pushes, and tells you what is left.
+
+## Use
+
+Finish a task with Claude, then type this in the same session:
+
+```
+/yousure:yousure
+```
+
+It will:
+
+1. Make a branch, if you are on the default one.
+2. Write notes on what changed, what was assumed and why.
+3. Ask you at most 3 questions about risky assumptions. A question looks like this:
+
+   ```
+   Assumed: resending a charge is safe, with no idempotency key (billing.py:4). Correct?
+   ```
+
+4. Record your answers, and fix the code where you say an assumption is wrong.
+5. Commit the task's files, push and open a pull request, or update the open one. You approve this once.
+
+Pick **Skip** to pass on a question. Pressing Esc stops the whole run.
+
+## In the pull request
+
+A short section between `<!-- yousure:start -->` and `<!-- yousure:end -->`: a summary, the assumptions you confirmed or corrected, and where to look. Anything outside those markers is left as it is.
+
+## What it keeps to itself
+
+- Notes are saved in `.prnotes/<branch>.json` on your machine and are not committed.
+- A reason on a risky note must be backed by words from your session. Those quotes are not copied into the pull request.
+- Only the task's files are committed. Other changed files are left alone.
+- It does not push to the default branch or force push, and it refuses files whose names look like secrets.
+
+## Limits
+
+- Which files belong to the task, and what counts as risky, are the model's judgment. Read the list before you approve.
+- A file it commits is committed whole, including any edits of your own in it.
+- Secret files are recognized by name, not by content.
+- It opens pull requests on GitHub only, and not from a fork.
+
+## Does it work?
+
+A [first small eval](docs/eval-results.md) planted risks in easy tasks. yousure asked about them every time there was one to catch, but plain Claude, asked for its riskiest assumptions, listed nearly all of them too. Whether your answers lead to correct fixes has not been measured.
 
 ## Docs
 
-- [Notes format](docs/notes-format.md): what yousure records in `.prnotes/<branch>.json`
-- [Eval results](docs/eval-results.md): a first, small check on planted risks, and its limits
+- [Notes format](docs/notes-format.md): what yousure records
+- [Eval results](docs/eval-results.md): what was tested, and its limits
 
 ## Develop
-
-Needs Go 1.22 or newer.
 
 ```sh
 go test ./...
 claude plugin validate .
 claude --plugin-dir .    # then type /yousure:yousure
+test/e2e.sh              # a real run in a throwaway repo; uses Claude usage
+eval/run.sh              # the eval; uses Claude usage
 ```
