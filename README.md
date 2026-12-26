@@ -30,7 +30,7 @@ It will:
 
 1. Make a branch, if you are on the default one.
 2. Write notes on what changed, what was assumed and why.
-3. Ask you at most 3 questions about risky assumptions. A question looks like this:
+3. Ask you about risky assumptions, 3 at most unless you say otherwise. A question looks like this:
 
    ```
    Assumed: resending a charge is safe, with no idempotency key (billing.py:4). Correct?
@@ -38,6 +38,8 @@ It will:
 
 4. Record your answers, and fix the code where you say an assumption is wrong.
 5. Commit the task's files, push and open a pull request, or update the open one. You approve this once.
+
+To change the number for one run, give it with the command (`/yousure:yousure 5`, or `0` for no questions) or just ask ("ask me 5 questions"). You get fewer if fewer assumptions are risky enough.
 
 Pick **Skip** to pass on a question. Pressing Esc stops the whole run.
 
