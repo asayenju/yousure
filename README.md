@@ -18,6 +18,35 @@ You also need:
 - **git**, with a remote to push to.
 - **[gh](https://cli.github.com)**, signed in, to open the pull request. Without it, yousure still commits and pushes, and tells you what is left.
 
+To get a newer release:
+
+```
+/plugin marketplace update yousure
+```
+
+### For a team
+
+Commit this to the project's `.claude/settings.json`:
+
+```json
+{
+  "extraKnownMarketplaces": {
+    "yousure": {
+      "source": { "source": "github", "repo": "asayenju/yousure" }
+    }
+  },
+  "enabledPlugins": {
+    "yousure@yousure": true
+  }
+}
+```
+
+Each teammate trusts the folder, then runs this once in their clone:
+
+```sh
+claude plugin install yousure@yousure --scope project
+```
+
 ## Use
 
 Finish a task with Claude, then type this in the same session:
@@ -60,10 +89,11 @@ A short section between `<!-- yousure:start -->` and `<!-- yousure:end -->`: a s
 - A file it commits is committed whole, including any edits of your own in it.
 - Secret files are recognized by name, not by content.
 - It opens pull requests on GitHub only, and not from a fork.
+- The reasons it records are the agent's own account, which may be written after the fact. A quote from your session shows the words were said, not that they were why the code was written that way.
 
 ## Does it work?
 
-A [first small eval](docs/eval-results.md) planted risks in easy tasks. yousure asked about them every time there was one to catch, but plain Claude, asked for its riskiest assumptions, listed nearly all of them too. Whether your answers lead to correct fixes has not been measured.
+A [first small eval](docs/eval-results.md) planted risks in easy tasks. Where there was one to catch, yousure asked about it 42 times out of 42, and plain Claude, asked for its riskiest assumptions, listed it 40 times. So it is not clearly better at finding risks. The tasks were few and small. Whether your answers lead to correct fixes, or whether the pull request is quicker to review, has not been measured.
 
 ## Docs
 
