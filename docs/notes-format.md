@@ -173,7 +173,7 @@ The agent reads the existing file first and edits notes in place, keeping each `
 
 ### Questions
 
-Ask about `assumption` notes that are `unconfirmed`, `medium` or `high`, and about code the agent wrote, highest risk first, at most 3. Notes of the same level are asked in the order they appear in the file, so the agent keeps the worst first. Only an answer to one of these questions changes a note from `unconfirmed`; something said earlier in the session does not.
+Ask about `assumption` notes that are `unconfirmed`, `medium` or `high`, and about code the agent wrote, highest risk first. The default is at most 3; the author can ask for another number for one run, including 0. Notes of the same level are asked in the order they appear in the file, so the agent keeps the worst first. Only an answer to one of these questions changes a note from `unconfirmed`; something said earlier in the session does not.
 
 Nothing is asked if a run publishes changes (uncommitted ones in the task's files, and commits not yet pushed) and every one of them is low risk.
 

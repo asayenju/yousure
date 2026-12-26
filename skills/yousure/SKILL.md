@@ -1,6 +1,7 @@
 ---
 name: yousure
 description: Record why the code changed, confirm risky assumptions, then commit, push and open a PR.
+argument-hint: "[most questions to ask]"
 disable-model-invocation: true
 allowed-tools: Bash(yousure status) Bash(yousure branch *) Bash(yousure diff) Bash(yousure size *) Bash(yousure notes *) Bash(yousure version) Edit(.prnotes/**)
 ---
@@ -106,13 +107,15 @@ When unsure between two levels, take the higher. Order the notes worst first, si
 
 ## Ask about risky assumptions
 
-Take the saved notes that are all of these: `type` `assumption`, `status` `unconfirmed`, `risk` `medium` or `high`, and about code you wrote. Put `high` before `medium`, keeping the order of the notes file within a level, and ask about the first 3 at most. If there are none, ask nothing.
+Take the saved notes that are all of these: `type` `assumption`, `status` `unconfirmed`, `risk` `medium` or `high`, and about code you wrote. Put `high` before `medium`, keeping the order of the notes file within a level, and ask about the first ones up to the limit. If there are none, ask nothing.
+
+The limit is 3 questions, unless the author asks for another number for this run, either with the command or in their own words, such as "ask me 5 questions". What came with the command is: "$ARGUMENTS". A number there wins. A number asked for an earlier run does not carry over. The number is only a limit: never add or pad a question to reach it. With 0, ask nothing and leave the notes unconfirmed.
 
 Also ask nothing if this run publishes changes (uncommitted ones in the picked files, and commits not yet pushed) and every one of them is low risk: notes left unconfirmed earlier do not come back on a tiny edit.
 
 Just before asking, tell the author in one line: pick `Skip` to pass on a question, because Esc stops the whole run.
 
-Ask with one `AskUserQuestion` call holding one question per note. If the tool is listed but not loaded, load it first. Never make a second call or ask a follow-up, so the author is done in under a minute. Each question has:
+Ask with `AskUserQuestion`, one question per note. If the tool is listed but not loaded, load it first. A call takes at most 4 questions: put up to 4 in one call, and only for more than 4 make further calls straight after, in the same order, until the limit is reached. A dismissed call does not cancel the ones after it. Never ask about a note twice or ask a follow-up, so the author is done quickly. Each question has:
 
 - `question`: one short line with the claim and its place, readable at a glance, such as `Assumed: call_api is safe to retry (sync/client.py:44). Correct?`
 - `header`: `Assumption`
