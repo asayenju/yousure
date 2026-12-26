@@ -94,7 +94,7 @@ Every field is required. "Or null" means the key is present with the value `null
 | `risk` | string | `low`, `medium` or `high` |
 | `evidence` | object or null | `speaker` (`user` or `agent`) and `quote`, taken from the session |
 | `decidedBy` | string | `user` or `agent` |
-| `anchor` | object or null | `file` (path from the repository root), `start` and `end` (line numbers, inclusive) and `snippet` (text copied from those lines). Null if the note has no place in the code |
+| `anchor` | object or null | `file` (path from the repository root), `start` and `end` (line numbers, inclusive) and `snippet` (text copied from those lines). `notes save` adds `hash`, of those lines. Null if the note has no place in the code |
 | `status` | string | `unconfirmed`, `confirmed` or `corrected` |
 | `answer` | string or null | The author's correction. Set only when `status` is `corrected` |
 | `previous` | object or null | `text`, `status` and `answer` from before the last change |
@@ -163,13 +163,15 @@ The agent reads the existing file first and edits notes in place, keeping each `
 | What happened | Result |
 |---|---|
 | Code and claim unchanged | Note kept. Not asked again once `confirmed` or `corrected`; an `unconfirmed` one can be asked again |
-| Code moved, or edited in a way that cannot affect the claim (formatting, comments, renames) | `start`, `end` and `snippet` updated, `status` and `answer` kept |
+| Code moved, or only its indentation changed | `start`, `end` and `snippet` updated, `status` and `answer` kept |
 | Code changed | `text`, `why`, `evidence`, `risk` and `anchor` updated. Old `text`, `status` and `answer` saved in `previous`. `status` set to `unconfirmed` and `answer` to null |
 | Code removed, or the claim no longer applies | Note deleted |
 | Code changed to fix a note's own correction | `anchor` updated. `text`, `status` (`corrected`), `answer` and `previous` kept. Not asked again. This overrides the two rows above, for that note only |
 | New claim | Note added with a new `id` |
 
 `previous` holds only the last version.
+
+The helper does not leave the first rows to the agent. Each anchor's `hash` is of its lines with every line trimmed. `notes load` looks for those lines in the file and takes the nearest copy: if it finds one, it moves `start` and `end` there, and if it finds none, it sets a `confirmed` or `corrected` note to `unconfirmed`, with what it was in `previous`, and writes that back. `notes save` does the same for a note still sent as `confirmed`; it leaves a `corrected` one, since the fix for a correction changes its code. Any other change to the lines counts, a comment or a reformat too: asking again is safer than calling changed code confirmed. A note saved without a `hash` is checked by its `snippet`.
 
 ### Questions
 

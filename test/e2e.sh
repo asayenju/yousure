@@ -152,7 +152,10 @@ check "only formatting and comments changed" same_code
 check "commit has only app.py" test "$(git diff --name-only "$before" HEAD | tr '\n' ' ')" = "app.py "
 check "branch pushed" test "$(git --git-dir="$tmp/remote.git" rev-parse --verify -q "refs/heads/$branch")" = "$(git rev-parse HEAD)"
 check "PR created" grep -q '^pr create' "$FAKE_GH/calls"
-check "the confirmed note stays confirmed" jq -e --arg id "$id" 'any(.notes[]; .id == $id and .status == "confirmed")' "$notes"
+# Its lines changed, so the answer no longer counts.
+check "the confirmed note is reset" jq -e --arg id "$id" \
+	'any(.notes[]; .id == $id and .status == "unconfirmed" and .previous.status == "confirmed")' "$notes"
+check "PR no longer says confirmed" sh -c '! grep -q "Confirmed:" "$FAKE_GH/body"'
 check "an unconfirmed risky assumption was there to ask" jq -e \
 	'any(.notes[]; .type == "assumption" and .risk != "low" and .status == "unconfirmed")' "$notes"
 show_pr

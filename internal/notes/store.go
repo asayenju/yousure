@@ -31,7 +31,29 @@ func Load(dir string) (*File, error) {
 	if err != nil {
 		return nil, fmt.Errorf("notes: %w", err)
 	}
-	return Parse(data)
+	f, err := Parse(data)
+	if err != nil {
+		return nil, err
+	}
+	// What no longer holds is written back, so that a later save is compared
+	// with the reset notes and keeps an answer given again.
+	if refresh(root, f) {
+		if err := writeNotes(notesPath(root, branch), f); err != nil {
+			return nil, err
+		}
+	}
+	return f, nil
+}
+
+func writeNotes(path string, f *File) error {
+	out, err := json.MarshalIndent(f, "", "  ")
+	if err != nil {
+		return fmt.Errorf("notes: %w", err)
+	}
+	if err := write(path, append(out, '\n')); err != nil {
+		return fmt.Errorf("notes: %w", err)
+	}
+	return nil
 }
 
 // Save checks data and writes it as the notes of the current branch. It returns
@@ -63,12 +85,9 @@ func Save(dir string, data []byte, said Said) (path string, warnings []string, e
 	if err != nil {
 		return "", nil, fmt.Errorf("notes: %w", err)
 	}
-	out, err := json.MarshalIndent(f, "", "  ")
-	if err != nil {
-		return "", nil, fmt.Errorf("notes: %w", err)
-	}
-	if err := write(path, append(out, '\n')); err != nil {
-		return "", nil, fmt.Errorf("notes: %w", err)
+	stamp(root, f, old)
+	if err := writeNotes(path, f); err != nil {
+		return "", nil, err
 	}
 	return path, warnings, nil
 }
