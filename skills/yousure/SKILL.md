@@ -224,12 +224,12 @@ Comments on the changed lines, so a reviewer sees next to the code what was done
 
 The file is a list, one entry for each comment: `[{"note": "n1", "body": "..."}]`. `ship` takes the file and lines from the note's anchor.
 
-- One entry for each `change` or `assumption` note with an anchor in the picked files, from the notes as `yousure notes load` now prints them. Skip `low` risk ones that only reformat, rename or edit comments or docs.
+- One entry for each `change` or `assumption` note with an anchor in the picked files or in files this branch's commits changed, from the notes as `yousure notes load` now prints them. Skip `low` risk ones that only reformat, rename or edit comments or docs.
 - Each body is one or two lines in your own words: what was done, then why. If the note's `why` is `no reason recorded`, say that no reason was recorded, and give none.
 - An `assumption` body starts with `Confirmed:`, `Corrected:` (say what the code does now) or `Not checked:`, matching its `status`.
 - Never quote the session or copy a note's quote.
 
-`ship` does not repeat a comment an earlier run posted. It prints `not placed:` for a note whose lines are not in the PR's diff: tell the author each one.
+`ship` does not repeat a comment an earlier run posted, which keeps its old wording. When the noted code has changed, it posts the new comment and rewrites the old one to `Superseded: see the newer comment on this change.` It prints `not placed:` for a note whose lines are not in the PR's diff: tell the author each one.
 
 ### Preview
 

@@ -1,10 +1,7 @@
 package ship
 
 import (
-	"maps"
 	"slices"
-	"strconv"
-	"strings"
 	"testing"
 )
 
@@ -26,42 +23,9 @@ func TestFit(t *testing.T) {
 	}
 }
 
-func TestHunks(t *testing.T) {
-	var lines []string
-	for i := 1; i <= 20; i++ {
-		lines = append(lines, "line "+strconv.Itoa(i))
-	}
-	all := strings.Join(lines, "\n") + "\n"
-	edited := strings.Replace(all, "line 10\n", "ten\n", 1)
-
-	r := newRepo(t)
-	r.write("long.py", all)
-	r.write("old.py", all)
-	r.write("gone.py", "bye\n")
-	r.git("add", ".")
-	r.git("commit", "-qm", "More")
-	r.git("push", "-q", "origin", "main")
-	r.git("config", "diff.noprefix", "true")
-	r.git("switch", "-qc", "task")
-
-	r.write("long.py", edited)
-	r.git("mv", "old.py", "renamed.py")
-	r.write("renamed.py", edited)
-	r.write("dir with space/[id].py", "a\nb\n")
-	r.git("rm", "-q", "gone.py")
-	r.git("add", ".")
-	r.git("commit", "-qm", "Change")
-
-	got, err := hunks(stateOf(r))
-	if err != nil {
-		t.Fatal(err)
-	}
-	want := map[string][][2]int{
-		"long.py":                {{7, 13}},
-		"renamed.py":             {{7, 13}},
-		"dir with space/[id].py": {{1, 2}},
-	}
-	if !maps.EqualFunc(got, want, slices.Equal) {
+func TestPatchRanges(t *testing.T) {
+	patch := "@@ -1,3 +1,4 @@ def f():\n a\n+@@ -9 +9 @@\n b\n@@ -20 +21 @@\n-x\n+y\n@@ -30,2 +30,0 @@\n-z\n-z"
+	if got := patchRanges(patch); !slices.Equal(got, [][2]int{{1, 4}, {21, 21}}) {
 		t.Errorf("got %v", got)
 	}
 }

@@ -41,7 +41,15 @@ func saveNotes(r *repo, list ...notes.Note) {
 func shipComments(r *repo, text string) (string, error) {
 	r.t.Helper()
 	r.write(".prnotes/.comments.json", text)
+	if r.read("files.json") == "" {
+		diffOnGitHub(r, "app.py", "@@ -1 +1,2 @@")
+	}
 	return shipIt(r, Options{Files: []string{"app.py"}, CommentsFile: ".prnotes/.comments.json"})
+}
+
+// diffOnGitHub sets the one file GitHub lists for the PR, and its patch.
+func diffOnGitHub(r *repo, file, patch string) {
+	r.flag("files.json", `[{"filename":"`+file+`","patch":"`+patch+`"}]`)
 }
 
 // posted is the review the fake gh was sent.
@@ -68,7 +76,7 @@ func review(r *repo) (p posted) {
 
 // existing puts one comment on the PR, as an earlier run would have left it.
 func existing(r *repo, marker string) {
-	r.flag("comments.json", `[{"id":7,"body":"Older words.\n\n`+marker+`"}]`)
+	r.flag("comments.json", `[{"id":7,"path":"app.py","body":"Older words.\n\n`+marker+`"}]`)
 }
 
 const one = `[{"note":"n1","body":"Says two, as the task asks."}]`
@@ -118,12 +126,69 @@ func TestShipDoesNotRepeatAComment(t *testing.T) {
 	}
 }
 
-func TestShipPostsAgainWhenTheCodeChanged(t *testing.T) {
+func TestShipSupersedesACommentWhenTheCodeChanged(t *testing.T) {
 	r := onTask(t)
 	saveNotes(r, note("n1", func(n *notes.Note) { n.Anchor.Hash = "new" }))
 	existing(r, "<!-- yousure:note id=n1 code=old status=unconfirmed -->")
-	if out, err := shipComments(r, one); err != nil || r.read("api") != "POST repos/o/r/pulls/1/reviews\n" {
-		t.Errorf("%v %q %q", err, out, r.read("api"))
+	out, err := shipComments(r, one)
+	if err != nil || r.read("api") != "POST repos/o/r/pulls/1/reviews\nPATCH repos/o/r/pulls/comments/7\n" {
+		t.Fatalf("%v %q %q", err, out, r.read("api"))
+	}
+	if patch := r.read("patch"); !strings.Contains(patch, "Superseded") || !strings.Contains(patch, "status=superseded") {
+		t.Errorf("patch %q", patch)
+	}
+}
+
+func TestShipRewritesInPlaceWhenTheNewLinesAreNotInTheDiff(t *testing.T) {
+	r := onTask(t)
+	saveNotes(r, note("n1", func(n *notes.Note) { n.Anchor.Hash = "new" }))
+	existing(r, "<!-- yousure:note id=n1 code=old status=unconfirmed -->")
+	r.flag("files.json", `[{"filename":"app.py"}]`) // too big for GitHub to show
+	out, err := shipComments(r, one)
+	if err != nil || r.read("api") != "PATCH repos/o/r/pulls/comments/7\n" || !strings.Contains(r.read("patch"), "Says two") {
+		t.Errorf("%v %q, api %q, patch %q", err, out, r.read("api"), r.read("patch"))
+	}
+}
+
+func TestShipLeavesSupersededAndOtherFilesComments(t *testing.T) {
+	for _, old := range []string{
+		`{"id":7,"path":"app.py","body":"<!-- yousure:note id=n1 code=old status=superseded -->"}`,
+		`{"id":7,"path":"other.py","body":"<!-- yousure:note id=n1 code=old status=unconfirmed -->"}`,
+	} {
+		r := onTask(t)
+		saveNotes(r, note("n1", func(n *notes.Note) { n.Anchor.Hash = "new" }))
+		r.flag("comments.json", "["+old+"]")
+		if out, err := shipComments(r, one); err != nil || r.read("api") != "POST repos/o/r/pulls/1/reviews\n" {
+			t.Errorf("%s: %v %q %q", old, err, out, r.read("api"))
+		}
+	}
+}
+
+func TestShipStillPostsWhenARewriteFails(t *testing.T) {
+	r := onTask(t)
+	saveNotes(r, note("n1", func(n *notes.Note) { n.Anchor.Hash = "new" }), note("n2"))
+	existing(r, "<!-- yousure:note id=n1 code=old status=unconfirmed -->")
+	r.flag("patch-fails", "")
+	out, err := shipComments(r, `[{"note":"n1","body":"a"},{"note":"n2","body":"b"}]`)
+	if err == nil || !strings.Contains(err.Error(), "Forbidden") || len(review(r).Comments) != 2 {
+		t.Errorf("%v %q %q", err, out, r.read("review"))
+	}
+}
+
+func TestShipFollowsCodeAHookMoved(t *testing.T) {
+	r := onTask(t)
+	r.write(".git/hooks/pre-commit", "#!/bin/sh\nprintf 'a\\nb\\n' | cat - app.py >.git/t && cp .git/t app.py && git add app.py\n")
+	if err := os.Chmod(filepath.Join(r.dir, ".git/hooks/pre-commit"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	saveNotes(r, note("n1"))
+	diffOnGitHub(r, "app.py", "@@ -1 +1,3 @@")
+	out, err := shipComments(r, one)
+	if err != nil {
+		t.Fatal(err, out)
+	}
+	if c := review(r).Comments[0]; c.Line != 3 {
+		t.Errorf("line %d", c.Line)
 	}
 }
 
@@ -189,6 +254,7 @@ func TestShipRefusesBadComments(t *testing.T) {
 			`[{"note":"n1","body":"b"}]`, "changed"},
 		"empty body":  {note("n1"), `[{"note":"n1","body":"  "}]`, "empty"},
 		"quote":       {quoted, `[{"note":"n1","body":"You said please make it   say two."}]`, "quotes the session"},
+		"quote case":  {quoted, `[{"note":"n1","body":"You said Please make it say two."}]`, "quotes the session"},
 		"marker":      {note("n1"), `[{"note":"n1","body":"b <!-- x -->"}]`, "marker"},
 		"not checked": {assumed("unconfirmed", nil), `[{"note":"n1","body":"It holds."}]`, "Not checked:"},
 		"confirmed":   {assumed("confirmed", nil), `[{"note":"n1","body":"Not checked: holds."}]`, "Confirmed:"},

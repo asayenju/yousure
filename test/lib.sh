@@ -45,6 +45,11 @@ case "${1:-} ${2:-}" in
 "api --hostname")
 	# Lists no comments, and keeps each review it is sent in $FAKE_GH/review.
 	case "$*" in
+	*--paginate*/files)
+		# The PR's files and their patches, as GitHub lists them.
+		git diff --name-only main HEAD | while IFS= read -r f; do
+			jq -n --arg f "$f" --arg p "$(git diff -U3 main HEAD -- ":(literal)$f" | sed -n '/^@@/,$p')" '{filename: $f, patch: $p}'
+		done | jq -s . ;;
 	*--paginate*) echo '[]' ;;
 	*) cat "$8" >>"$FAKE_GH/review"; echo '{}' ;;
 	esac ;;
