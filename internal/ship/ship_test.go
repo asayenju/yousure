@@ -165,7 +165,7 @@ func TestShipRefusesABadBody(t *testing.T) {
 		"no markers":   "Adds a thing\n",
 		"text outside": "hello\n" + body,
 		"two sections": body + body,
-		"too long":     "<!-- yousure:start -->\n" + strings.Repeat("x\n", 19) + "<!-- yousure:end -->\n",
+		"too long":     "<!-- yousure:start -->\n" + strings.Repeat("x\n", 99) + "<!-- yousure:end -->\n",
 		"quotes":       "<!-- yousure:start -->\nThe user said: please retry  it three\ntimes\n<!-- yousure:end -->\n",
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -183,9 +183,9 @@ func TestShipRefusesABadBody(t *testing.T) {
 	}
 }
 
-func TestShipAcceptsATwentyLineBody(t *testing.T) {
+func TestShipAcceptsAHundredLineBody(t *testing.T) {
 	r := onTask(t)
-	r.write(".git/body.md", "<!-- yousure:start -->\n"+strings.Repeat("x\n", 18)+"<!-- yousure:end -->\n")
+	r.write(".git/body.md", "<!-- yousure:start -->\n"+strings.Repeat("x\n", 98)+"<!-- yousure:end -->\n")
 	if _, err := shipIt(r, Options{Files: []string{"app.py"}, BodyFile: filepath.Join(r.dir, ".git/body.md")}); err != nil {
 		t.Fatal(err)
 	}

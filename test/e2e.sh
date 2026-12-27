@@ -45,7 +45,8 @@ report() {
 	# In default mode only ship is approved above, so everything else, including
 	# the writes to .prnotes, must get through on the skill's own allowed-tools.
 	jq -r '"--- reply:", .result, "--- denied: \(.permission_denials | map(.tool_name + " " + (.tool_input | tostring)))", "--- cost: \(.total_cost_usd) USD, \(.duration_ms / 1000) s"' "$tmp/reply.json"
-	jq '.permission_denials | length' "$tmp/reply.json" >>"$tmp/denials"
+	# A question nobody answers is listed as denied. It is not a permission.
+	jq '[.permission_denials[] | select(.tool_name != "AskUserQuestion")] | length' "$tmp/reply.json" >>"$tmp/denials"
 }
 
 # The second change rests on an assumption that is risky to get wrong.
@@ -146,8 +147,16 @@ echo "--- checks: tiny edit (note $id, line $line)"
 check "no permission denials" test "$(tr '\n' ' ' <"$tmp/denials")" = "0 0 "
 check "the question tool was there" jq -se \
 	'any(.[]; .type == "system" and .subtype == "init" and (.tools | index("AskUserQuestion")))' "$tmp/stream.jsonl"
-check "no question asked" jq -se \
-	'all(.[] | select(.type == "assistant") | .message.content[]; .name != "AskUserQuestion")' "$tmp/stream.jsonl"
+headers() { # the headers of every question asked
+	jq -r 'select(.type == "assistant") | .message.content[] | select(.name == "AskUserQuestion") |
+		.input.questions[].header' "$tmp/stream.jsonl"
+}
+check "no assumption question asked" sh -c '! printf "%s" "$1" | grep -q Assumption' - "$(headers)"
+# No one answers the preview, and the run has to ship all the same (checked below).
+check "the PR draft was shown for approval" sh -c 'printf "%s" "$1" | grep -qx "PR draft"' - "$(headers)"
+check "the question holds the draft" jq -se \
+	'[.[] | select(.type == "assistant") | .message.content[] | select(.name == "AskUserQuestion") | .input.questions[].question] |
+	any(contains("Title:") and contains("## What changed") and contains("Not checked:"))' "$tmp/stream.jsonl"
 check "only formatting and comments changed" same_code
 check "commit has only app.py" test "$(git diff --name-only "$before" HEAD | tr '\n' ' ')" = "app.py "
 check "branch pushed" test "$(git --git-dir="$tmp/remote.git" rev-parse --verify -q "refs/heads/$branch")" = "$(git rev-parse HEAD)"
