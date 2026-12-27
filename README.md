@@ -66,7 +66,7 @@ It will:
    ```
 
 4. Record your answers, and fix the code where you say an assumption is wrong.
-5. Show you the pull request's title and description. Say what to change, or ship it.
+5. Show you the pull request's title, description and line comments. Say what to change, or ship it.
 6. Commit the task's files, push and open a pull request, or update the open one. You approve this once.
 
 To change the number for one run, give it with the command (`/yousure:yousure 5`, or `0` for no questions) or just ask ("ask me 5 questions"). You get fewer if fewer assumptions are risky enough.
@@ -84,6 +84,8 @@ A short section, about 15 lines, between `<!-- yousure:start -->` and `<!-- yous
 - **Where to look:** other risky places
 
 Anything outside those markers is left as it is.
+
+On the changed lines themselves, yousure comments on what was done and why, and whether an assumption there was checked. A later run does not repeat a comment, and rewrites one whose assumption you have since answered. GitHub only takes comments on lines in the diff, so you are told about any that could not be placed. Say `no comments` to skip them.
 
 That is the default. You see the draft before anything is committed, and can ask for other headings, another order or length, or your own words. You can also say it with the command (`/yousure:yousure keep it to five lines`), or `/yousure:yousure no preview` to skip the question. A repository's PR template is used instead of the default.
 

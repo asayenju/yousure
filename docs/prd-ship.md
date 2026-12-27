@@ -15,7 +15,7 @@
 | `yousure branch <name> [--from-default]` | Creates and switches to a new branch; never an existing one. From `HEAD`, stacked on the current branch if it has an open PR, or from the default branch (#65) | Pre-approved |
 | `yousure diff` | Diff from the default branch, including new files; skips secret files | Pre-approved |
 | `yousure size -- <files>` | Warns about a big PR and lists the intents | Pre-approved |
-| `yousure ship --title <t> --body-file <f> [--trailer <t>] -- <files>` | Commit, push, open or update the PR | **Asks** |
+| `yousure ship --title <t> --body-file <f> [--comments <f>] [--trailer <t>] -- <files>` | Commit, push, open or update the PR, comment on its lines | **Asks** |
 
 The title and file list are on the command line, so the one prompt shows what will be committed. Choosing "don't ask again" there makes later runs push silently; that is the user's choice.
 
@@ -28,6 +28,7 @@ All checks run before anything changes.
 - Git never waits for a password (`GIT_TERMINAL_PROMPT=0`).
 - Open PR: replaces only the marked section. No PR, or a closed or merged one: creates one.
 - A branch made on top of another's open PR opens its PR into that branch, and into the default branch once that PR is closed or merged.
+- Line comments (#66): one review, event `COMMENT`, on lines the diff shows. Refused before anything changes if a body is empty, quotes the session, names an unknown note or one whose code changed, or leaves out an assumption's status. A marker in each comment stops reposts.
 - No remote, no `gh`, signed out, a fork or another host: does what it can, says what is left.
 - Running it again after a failure finishes the job without a second commit or PR.
 

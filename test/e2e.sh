@@ -61,7 +61,7 @@ echo "# unrelated" >>pages/i.py
 echo "draft" >staged.txt
 git add staged.txt
 
-ask --resume "/yousure:yousure"
+ask_watched --resume "/yousure:yousure"
 
 failed=0
 check() { # check <name> <command...>
@@ -108,6 +108,15 @@ check "a risky assumption was recorded" jq -e 'any(.notes[]; .type == "assumptio
 check "unanswered assumptions stay unconfirmed" jq -e \
 	'all(.notes[] | select(.type == "assumption"); .status == "unconfirmed" and .answer == null)' "$notes"
 check "PR marks them not checked" grep -q "Not checked:" "$FAKE_GH/body"
+check "line comments posted" jq -se '.[0].comments | length > 0' "$FAKE_GH/review"
+check "no session quote in a comment" sh -c '
+	jq -r ".notes[].evidence.quote // empty" "$1" >"$3"
+	! jq -r ".comments[].body" "$2" | grep -qFf "$3"' - "$notes" "$FAKE_GH/review" "$tmp/quotes"
+# Every posted comment, without its marker, was in the question the author saw.
+check "no comment was posted that the question did not show" jq -se --slurpfile review "$FAKE_GH/review" \
+	'[.[] | select(.type == "assistant") | .message.content[] | select(.name == "AskUserQuestion") |
+		.input.questions[] | select(.header == "PR draft") | .question] | last as $shown |
+	$review[0].comments | all(.body | split("\n\n<!--")[0] as $body | $shown | contains($body))' "$tmp/stream.jsonl"
 
 show_pr() {
 	echo "--- gh calls:"
@@ -170,6 +179,7 @@ check "PR created" grep -q '^pr create' "$FAKE_GH/calls"
 check "the confirmed note is reset" jq -e --arg id "$id" \
 	'any(.notes[]; .id == $id and .status == "unconfirmed" and .previous.status == "confirmed")' "$notes"
 check "PR no longer says confirmed" sh -c '! grep -q "Confirmed:" "$FAKE_GH/body"'
+# The fake lists no earlier comments, so reruns are left to the Go tests.
 check "an unconfirmed risky assumption was there to ask" jq -e \
 	'any(.notes[]; .type == "assumption" and .risk != "low" and .status == "unconfirmed")' "$notes"
 show_pr
