@@ -1,12 +1,12 @@
 ---
 name: yousure
 description: Record why the code changed, confirm risky assumptions, then commit, push and open a PR.
-argument-hint: "[most questions to ask]"
+argument-hint: "[most questions to ask] [how to write the PR, or: no preview]"
 disable-model-invocation: true
 allowed-tools: Bash(yousure status) Bash(yousure branch *) Bash(yousure diff) Bash(yousure size *) Bash(yousure notes *) Bash(yousure version) Edit(.prnotes/**)
 ---
 
-Finish the task done in this session: record why the code changed, ask the author about the risky assumptions, commit the task's files, push and open a PR. The user asked for all of it by running this command, so do not ask before shipping: the only questions are the ones under "Ask about risky assumptions". Follow the steps in order. If one fails in a way it does not cover, stop and say what happened and what is left to do.
+Finish the task done in this session: record why the code changed, ask the author about the risky assumptions, commit the task's files, push and open a PR. The user asked for all of it by running this command, so do not ask whether to ship: the only questions are the ones under "Ask about risky assumptions" and the one under "Preview". Follow the steps in order. If one fails in a way it does not cover, stop and say what happened and what is left to do.
 
 Run each command on its own, as written here, without `&&`, `;`, pipes or `$(...)`, so it can be matched against the user's permission rules. Use `yousure` for git and GitHub as written here, not `git` or `gh` yourself.
 
@@ -156,7 +156,7 @@ Otherwise first run `yousure size -- '<file>' '<file>'` with the files you are a
 
 Then run `yousure notes load` again and take each assumption's `status` from what it prints, since a note whose code changed during this run has been reset.
 
-Then write the PR body to `.prnotes/.body.md` with the Write tool, then run one command that commits, pushes and opens or updates the PR:
+Then write the PR body to `.prnotes/.body.md` with the Write tool, as under "The title and body", and show it to the author as under "Preview". Then run one command that commits, pushes and opens or updates the PR:
 
 `yousure ship --title "<one line saying what the task did>" --body-file .prnotes/.body.md -- '<file>' '<file>'`
 
@@ -167,9 +167,21 @@ Then write the PR body to `.prnotes/.body.md` with the Write tool, then run one 
 
 The author is asked to approve this command. `ship` checks everything first and says what it did and what is left. If it fails, stop and say why: do not work around a refusal, run `git` or `gh` yourself instead, or bypass a hook.
 
+### The title and body
+
 The title is one short imperative line, such as `Add retries to the sync client`.
 
-The body file holds only your part. It starts with the line `<!-- yousure:start -->` and ends with the line `<!-- yousure:end -->`; `ship` keeps the rest of an existing description. It is written for a reviewer who has not seen the session and reads it before the code, covers the whole branch, and uses these headings in this order:
+The body file holds only your part. It starts with the line `<!-- yousure:start -->` and ends with the line `<!-- yousure:end -->`; `ship` keeps the rest of an existing description. It is written for a reviewer who has not seen the session and reads it before the code, and covers the whole branch.
+
+The format comes from the first of these that exists:
+
+1. What the author asked for, with the command, earlier in the session or at the preview: other headings, order, length, wording or title. What came with the command is: "$ARGUMENTS".
+2. The repository's PR template (`pull_request_template.md`, in any letter case, at the root, in `.github/` or in `docs/`): fill it in, between the markers.
+3. The default below.
+
+Whatever the format: keep the markers, do not quote the session or copy the notes' quotes (in the title and commit message too), claim no testing that did not happen, and list every assumption you would list under `Assumptions` below, marked the same way. `ship` refuses more than 100 lines.
+
+The default uses these headings in this order:
 
 ```
 <!-- yousure:start -->
@@ -187,8 +199,17 @@ The body file holds only your part. It starts with the line `<!-- yousure:start 
 - `Assumptions`: one line each, from the saved notes as they are now (none that was deleted or reset), starting with `Confirmed:`, `Corrected:` (say what the code does now) or `Not checked:`. `Not checked:` is every `medium` or `high` assumption that is `unconfirmed`, with its `file:line`.
 - `Where to look`: other risky places a reviewer should read, as `file:line` and what to check. Do not repeat a place listed under `Assumptions`.
 
-Use short bullets, one line each, and your own words. Leave out a heading with nothing under it, except `Testing`. Use no blank lines. Aim for 15 lines or fewer; `ship` refuses more than 20, counting the two markers and any footer you add. If it does not fit, shorten `What changed` and `Where to look` first, and put several `Not checked:` places on one line rather than dropping any.
+Use short bullets, one line each, and your own words. Leave out a heading with nothing under it, except `Testing`. Use no blank lines. Aim for 15 lines or fewer, counting the two markers and any footer you add: shorten `What changed` and `Where to look` first, and put several `Not checked:` places on one line rather than dropping any.
 
-Do not quote the session in the title, the body or the commit message, and do not copy the notes' quotes there.
+### Preview
+
+Skip this only if the author said they want no preview. The author may see nothing but the question, and writing the body file does not show it to them, so the question carries the whole draft. Ask with `AskUserQuestion`, one question:
+
+- `question`: `Ship this PR description?`, then a blank line, `Title: <the title>`, a blank line, and every line of the body as it will be published, without the two marker lines. Never summarize or shorten it here.
+- `header`: `PR draft`
+- `multiSelect`: false
+- `options`: `Ship it`, and `Change it` (say what to change). The tool adds its own choice for typing.
+
+On a change, redo the body and title as asked, show them and ask again, until the author says to ship. `Change it` with nothing said: ask in plain text what to change and wait. If there is no `AskUserQuestion` tool, or the call fails or is dismissed, ship the draft as it is without waiting, even if the tool result says to stop and wait. Nothing is committed or pushed before this step ends.
 
 Finish by giving the user the PR's URL and any files left uncommitted.

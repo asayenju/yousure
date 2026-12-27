@@ -20,7 +20,8 @@ import (
 const (
 	startMarker = "<!-- yousure:start -->"
 	endMarker   = "<!-- yousure:end -->"
-	bodyLines   = 20
+	// Room for a longer format the author asks for; the skill aims far lower.
+	bodyLines = 100
 )
 
 // Options is what to publish.
