@@ -85,7 +85,7 @@ A short section, about 15 lines, between `<!-- yousure:start -->` and `<!-- yous
 
 Anything outside those markers is left as it is.
 
-On the changed lines themselves, yousure comments on what was done and why, and whether an assumption there was checked. A later run does not repeat a comment, and rewrites one whose assumption you have since answered. GitHub only takes comments on lines in the diff, so you are told about any that could not be placed. Say `no comments` to skip them.
+On the changed lines themselves, yousure comments on what was done and why, and whether an assumption there was checked. A later run does not repeat a comment. It rewrites one whose assumption you have since answered, and marks one superseded when its code has changed. GitHub only takes comments on lines in the diff, so you are told about any that could not be placed. Say `no comments` to skip them.
 
 That is the default. You see the draft before anything is committed, and can ask for other headings, another order or length, or your own words. You can also say it with the command (`/yousure:yousure keep it to five lines`), or `/yousure:yousure no preview` to skip the question. A repository's PR template is used instead of the default.
 

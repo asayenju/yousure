@@ -37,11 +37,14 @@ case "$1 $2" in
 	echo "https://example.invalid/o/r/pull/1" ;;
 "api --hostname")
 	case "$*" in
+	*--paginate*/files)
+		if [ -f "$FAKE_GH/files.json" ]; then cat "$FAKE_GH/files.json"; else echo '[]'; fi ;;
 	*--paginate*)
 		if [ -f "$FAKE_GH/comments.json" ]; then cat "$FAKE_GH/comments.json"; else echo '[]'; fi ;;
 	*)
 		method=$5 path=$6
 		[ "$method" != POST ] || [ ! -f "$FAKE_GH/review-fails" ] || { echo "Validation Failed" >&2; exit 1; }
+		[ "$method" != PATCH ] || [ ! -f "$FAKE_GH/patch-fails" ] || { echo "Forbidden" >&2; exit 1; }
 		kind=review
 		[ "$method" = POST ] || kind=patch
 		cat "$8" >>"$FAKE_GH/$kind"

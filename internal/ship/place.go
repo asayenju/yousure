@@ -4,54 +4,47 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
-
-	"github.com/asayenju/yousure/internal/git"
 )
 
 // hunkHeader matches the new side of "@@ -a,b +start,count @@".
 var hunkHeader = regexp.MustCompile(`^@@ -\S+ \+(\d+)(?:,(\d+))? @@`)
 
-// hunks returns, for each file of the PR, the line ranges its diff shows, which
-// are the only lines GitHub takes comments on.
-func hunks(s *State) (map[string][][2]int, error) {
-	from, err := forkPoint(s)
-	if err != nil {
-		return nil, err
-	}
-	// The flags keep the user's settings from changing what is read below.
-	out, err := git.Output(s.Root, "-c", "core.quotePath=false", "diff", "-M", "-U3", "--inter-hunk-context=0",
-		"--src-prefix=a/", "--dst-prefix=b/", "--no-color", "--no-ext-diff", "--no-textconv", from, "HEAD", "--")
+// prHunks returns, for each file of the PR, the line ranges its diff shows, which
+// are the only lines GitHub takes comments on. GitHub's own diff is read, since a
+// local one can differ with the PR's base or the user's git settings.
+func prHunks(root, host, endpoint string) (map[string][][2]int, error) {
+	files, err := list[struct {
+		Filename string `json:"filename"`
+		Patch    string `json:"patch"` // empty for a binary or very large change
+	}](root, host, endpoint)
 	if err != nil {
 		return nil, err
 	}
 	ranges := map[string][][2]int{}
-	file, header := "", false
-	for _, line := range strings.Split(out, "\n") {
-		if strings.HasPrefix(line, "diff --git ") {
-			file, header = "", true
-			continue
-		}
-		// Only before the first hunk, since an added line may look the same.
-		if header && strings.HasPrefix(line, "+++ b/") {
-			// git ends a name that has spaces with a tab.
-			file = strings.TrimSuffix(strings.TrimPrefix(line, "+++ b/"), "\t")
-			continue
-		}
+	for _, f := range files {
+		ranges[f.Filename] = patchRanges(f.Patch)
+	}
+	return ranges, nil
+}
+
+// patchRanges returns the new-side line ranges of a file's patch.
+func patchRanges(patch string) [][2]int {
+	var ranges [][2]int
+	for _, line := range strings.Split(patch, "\n") {
 		m := hunkHeader.FindStringSubmatch(line)
 		if m == nil {
 			continue
 		}
-		header = false
 		start, _ := strconv.Atoi(m[1])
 		count := 1
 		if m[2] != "" {
 			count, _ = strconv.Atoi(m[2])
 		}
-		if file != "" && count > 0 {
-			ranges[file] = append(ranges[file], [2]int{start, start + count - 1})
+		if count > 0 {
+			ranges = append(ranges, [2]int{start, start + count - 1})
 		}
 	}
-	return ranges, nil
+	return ranges
 }
 
 // fit cuts the lines start to end down to the first range they overlap.
