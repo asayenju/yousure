@@ -2,7 +2,29 @@
 
 A Claude Code plugin that records why the agent changed your code, asks you to confirm its riskiest assumptions, and puts both in the pull request.
 
+An agent can write a retry loop around a payment call and never mention that it assumed the call is safe to repeat. yousure asks you about that before it pushes:
+
+```
+Assumed: resending a charge is safe, with no idempotency key (billing.py:4). Correct?
+
+  Correct
+  Wrong
+  Skip
+```
+
+If you say it is wrong, Claude fixes the code first. Either way, the reviewer sees what was checked and what was not.
+
 **Status:** early. Progress is in [the issues](https://github.com/asayenju/yousure/issues).
+
+## Contents
+
+- [Install](#install)
+- [Use](#use)
+- [What the reviewer sees](#what-the-reviewer-sees)
+- [Safety](#safety)
+- [Limits](#limits)
+- [Does it work?](#does-it-work)
+- [Develop](#develop)
 
 ## Install
 
@@ -14,9 +36,9 @@ In Claude Code 2.1.275 or later:
 
 You also need:
 
-- **Go 1.22 or newer.** The plugin builds its small helper from source the first time it runs.
-- **git**, with a remote to push to.
-- **[gh](https://cli.github.com)**, signed in, to open the pull request. Without it, yousure still commits and pushes, and tells you what is left.
+- [Go](https://go.dev/dl) 1.22 or newer. The plugin builds its helper from source when it runs.
+- git, with a remote to push to.
+- [gh](https://cli.github.com), signed in, to open the pull request. Without it, yousure still commits and pushes, and tells you what is left.
 
 To get a newer release:
 
@@ -55,65 +77,106 @@ Finish a task with Claude, then type this in the same session:
 /yousure:yousure
 ```
 
-It will:
+It only runs when you type it.
 
-1. Make a branch, if you are on the default one. On any other branch, ask whether this task gets a new branch and its own PR, which is the default. The new one starts from the default branch, or on top of the current one, in which case its PR goes into that branch while the first PR is open. You can answer ahead with the command (`/yousure:yousure stay`).
-2. Write notes on what changed, what was assumed and why.
-3. Ask you about risky assumptions, 3 at most unless you say otherwise. A question looks like this:
+```mermaid
+flowchart TD
+    A[Finish a task with Claude] --> B["/yousure:yousure"]
+    B --> C[Pick a branch]
+    C --> D[Write notes: what changed, what was assumed, why]
+    D --> E{Risky assumptions?}
+    E -- yes --> F[Ask you, 3 at most by default]
+    F --> G[Fix what you marked wrong and run the tests]
+    E -- no --> H[Show you the PR draft]
+    G --> H
+    H --> I[Commit, push, open or update the PR]
+```
 
-   ```
-   Assumed: resending a charge is safe, with no idempotency key (billing.py:4). Correct?
-   ```
+1. **Branch.** On the default branch, it makes a new one. On any other branch, it asks whether this task gets its own branch and PR. The new branch can start from the default branch, or on top of the current one, in which case its PR goes into that branch while the first PR is open.
+2. **Notes.** It records what changed, what was assumed and why.
+3. **Questions.** It asks about the assumptions that would hurt most if wrong. Pick `Skip` to pass on one. Pressing Esc stops the whole run.
+4. **Fixes.** Where you say an assumption is wrong, it fixes the code and runs the tests. If a fix breaks a test that passed before, it stops without committing.
+5. **Preview.** You see the title, description and line comments. Ask for changes, or ship it.
+6. **Ship.** It commits the task's files, pushes and opens a pull request, or updates the open one. You approve this command once.
 
-4. Record your answers, and fix the code where you say an assumption is wrong.
-5. Show you the pull request's title, description and line comments. Say what to change, or ship it.
-6. Commit the task's files, push and open a pull request, or update the open one. You approve this once.
+### Options
 
-To change the number for one run, give it with the command (`/yousure:yousure 5`, or `0` for no questions) or just ask ("ask me 5 questions"). You get fewer if fewer assumptions are risky enough.
+Give these with the command, or say the same thing in your own words:
 
-Pick **Skip** to pass on a question. Pressing Esc stops the whole run.
+| You want | Type |
+|---|---|
+| Up to 5 questions instead of 3 | `/yousure:yousure 5` |
+| No questions | `/yousure:yousure 0` |
+| Stay on the current branch | `/yousure:yousure stay` |
+| A shorter description | `/yousure:yousure keep it to five lines` |
+| Skip the preview | `/yousure:yousure no preview` |
+| No line comments | `/yousure:yousure no comments` |
 
-## In the pull request
+The number of questions is a limit. You get fewer if fewer assumptions are risky enough.
 
-A short section, about 15 lines, between `<!-- yousure:start -->` and `<!-- yousure:end -->`:
+## What the reviewer sees
 
-- **Why** the change was made
-- **What changed**
-- **Testing:** what was run and the result, or "Not tested"
-- **Assumptions:** what you confirmed, what you corrected and what nobody checked
-- **Where to look:** other risky places
+### In the description
 
-Anything outside those markers is left as it is.
+A short section, about 15 lines. The content below is made up to show the shape:
 
-On the changed lines themselves, yousure comments on what was done and why, and whether an assumption there was checked. A later run does not repeat a comment. It rewrites one whose assumption you have since answered, and marks one superseded when its code has changed. GitHub only takes comments on lines in the diff, so you are told about any that could not be placed. Say `no comments` to skip them.
+```markdown
+## Why
+- Retry failed charges in the billing job
+## What changed
+- `charge()` is retried up to 3 times with backoff
+- Each charge now sends an idempotency key
+## Testing
+- `pytest`: 12 passed
+## Assumptions
+- Corrected: resending a charge needs an idempotency key, which is now sent
+- Not checked: the gateway times out within 30 s (billing.py:9)
+## Where to look
+- billing.py:14: which errors are retried
+```
 
-That is the default. You see the draft before anything is committed, and can ask for other headings, another order or length, or your own words. You can also say it with the command (`/yousure:yousure keep it to five lines`), or `/yousure:yousure no preview` to skip the question. A repository's PR template is used instead of the default.
+The section sits between `<!-- yousure:start -->` and `<!-- yousure:end -->`, and anything outside those markers is left as it is. If the repository has a pull request template, yousure fills that in instead. You can also ask for other headings, another order or your own words. A PR that is large or holds more than one task gets a warning before it ships.
 
-## What it keeps to itself
+### On the changed lines
+
+yousure comments on what was done and why, and whether an assumption there was checked. Later runs do not repeat a comment. They rewrite one whose assumption you have since answered, and mark one superseded when its code has changed. GitHub only takes comments on lines in the diff, so you are told about any that could not be placed.
+
+## Safety
 
 - Notes are saved in `.prnotes/<branch>.json` on your machine and are not committed.
-- A reason on a risky note must be backed by words from your session. Those quotes are not copied into the pull request.
+- A reason on a medium or high risk note must be backed by words from your session. Those quotes are not copied into the pull request.
 - Only the task's files are committed. Other changed files are left alone.
 - It does not push to the default branch or force push, and it refuses files whose names look like secrets.
 
 ## Limits
 
 - Which files belong to the task, and what counts as risky, are the model's judgment. Read the list before you approve.
-- A file it commits is committed whole, including any edits of your own in it.
+- A committed file is committed whole, including any edits of your own in it.
 - Secret files are recognized by name, not by content.
 - It opens pull requests on GitHub only, and not from a fork.
 - The reasons it records are the agent's own account, which may be written after the fact. A quote from your session shows the words were said, not that they were why the code was written that way.
 
 ## Does it work?
 
-A [first small eval](docs/eval-results.md) planted risks in easy tasks. Where there was one to catch, yousure asked about it 42 times out of 42, and plain Claude, asked for its riskiest assumptions, listed it 40 times. So it is not clearly better at finding risks. The tasks were few and small. Whether your answers lead to correct fixes, or whether the pull request is quicker to review, has not been measured.
+A [first small eval](docs/eval-results.md) planted risks in easy tasks. In the runs where there was a risk to catch:
 
-## Docs
+| | Caught the planted risk |
+|---|---|
+| yousure asked about it | 42 of 42 |
+| Plain Claude, asked for its riskiest assumptions, listed it | 40 of 42 |
 
-- [Notes format](docs/notes-format.md): what yousure records
-- [Eval results](docs/eval-results.md): what was tested, and its limits
+That is not clearly better at finding risks. The tasks were few and small. Whether your answers lead to correct fixes, or whether the pull request is quicker to review, has not been measured.
 
 ## Develop
+
+The plugin is a [skill](skills/yousure/SKILL.md) that drives the session, and a Go helper that does the git, GitHub and notes work.
+
+| Path | Holds |
+|---|---|
+| [`skills/yousure/`](skills/yousure/SKILL.md) | The steps Claude follows |
+| `cmd/yousure/` | The helper's command line |
+| `internal/` | Notes, shipping, git and session reading |
+| `test/`, `eval/` | End-to-end run and planted-risk eval |
 
 ```sh
 go test ./...
@@ -122,3 +185,9 @@ claude --plugin-dir .    # then type /yousure:yousure
 test/e2e.sh              # a real run in a throwaway repo; uses Claude usage
 eval/run.sh              # the eval; uses Claude usage
 ```
+
+The notes file is specified in [docs/notes-format.md](docs/notes-format.md).
+
+## License
+
+[MIT](LICENSE)
