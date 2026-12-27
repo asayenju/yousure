@@ -97,11 +97,11 @@ func TestBranch(t *testing.T) {
 	r := newRepo(t)
 	r.git("branch", "taken")
 	for _, name := range []string{"taken", "-f", "--discard-changes", "a b", ""} {
-		if err := Branch(r.dir, name); err == nil {
+		if err := Branch(r.dir, name, false); err == nil {
 			t.Errorf("%q: no error", name)
 		}
 	}
-	if err := Branch(r.dir, "feature/y"); err != nil {
+	if err := Branch(r.dir, "feature/y", false); err != nil {
 		t.Fatal(err)
 	}
 	if got := r.git("branch", "--show-current"); got != "feature/y" {

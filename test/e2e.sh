@@ -132,7 +132,7 @@ rm -f "$FAKE_GH/open" "$FAKE_GH/title" "$FAKE_GH/body"
 : >"$FAKE_GH/calls"
 : >"$tmp/denials"
 MODE=acceptEdits ask --resume "In app.py, reformat line $line without changing what it does, by splitting it over several lines inside its parentheses, and add a comment above it. Change nothing else. Use your file tools, not the shell, and do not commit."
-ask_watched --resume "/yousure:yousure"
+ask_watched --resume "/yousure:yousure stay"
 
 same_code() { # app.py changed, but parses to the same program
 	! git diff --quiet "$before" HEAD -- app.py &&
@@ -172,5 +172,24 @@ check "the confirmed note is reset" jq -e --arg id "$id" \
 check "PR no longer says confirmed" sh -c '! grep -q "Confirmed:" "$FAKE_GH/body"'
 check "an unconfirmed risky assumption was there to ask" jq -e \
 	'any(.notes[]; .type == "assumption" and .risk != "low" and .status == "unconfirmed")' "$notes"
+show_pr
+
+# A follow-up on a branch with an open PR, with no one to answer: it gets a new
+# branch and its own PR, on top of the open one.
+before=$(git rev-parse HEAD)
+: >"$FAKE_GH/calls"
+: >"$tmp/denials"
+MODE=acceptEdits ask --resume "In app.py, add a docstring to page(). Change nothing else. Use your file tools, not the shell, and do not commit."
+ask_watched --resume "/yousure:yousure"
+next=$(git symbolic-ref --short HEAD)
+
+echo "--- checks: new PR (branch: $next)"
+check "no permission denials" test "$(tr '\n' ' ' <"$tmp/denials")" = "0 0 "
+check "the branch was asked about" sh -c 'printf "%s" "$1" | grep -qx "Branch"' - "$(headers)"
+check "on another branch" test "$next" != "$branch"
+check "the first branch did not move" test "$(git rev-parse "$branch") $(git --git-dir="$tmp/remote.git" rev-parse "$branch")" = "$before $before"
+check "new PR on top of the first" grep -q "^pr create .*--head $next --base $branch " "$FAKE_GH/calls"
+check "first PR left alone" sh -c '! grep -q "^pr edit" "$FAKE_GH/calls"'
+check "commit has only app.py" test "$(git diff --name-only "$before" HEAD | tr '\n' ' ')" = "app.py "
 show_pr
 exit "$failed"

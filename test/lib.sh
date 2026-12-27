@@ -23,11 +23,14 @@ case "${1:-} ${2:-}" in
 "auth status") echo "Logged in to github.com (fake)" ;;
 "repo view") echo '{"defaultBranchRef":{"name":"main"}}' ;;
 "pr list")
-	[ -f "$FAKE_GH/open" ] || { echo '[]'; exit 0; }
+	# $6 is the head branch asked about. open lists those that have a PR.
+	grep -qxF -- "$6" "$FAKE_GH/open" 2>/dev/null || { echo '[]'; exit 0; }
 	jq -n --rawfile body "$FAKE_GH/body" '[{url: "https://example.invalid/pr/1", body: $body, isCrossRepository: false}]' ;;
 "pr create" | "pr edit")
+	head=""
 	while [ $# -gt 0 ]; do
 		case "$1" in
+		--head) head=$2; shift ;;
 		--title | -t) printf '%s\n' "$2" >"$FAKE_GH/title"; shift ;;
 		--title=*) printf '%s\n' "${1#--title=}" >"$FAKE_GH/title" ;;
 		--body | -b) printf '%s\n' "$2" >"$FAKE_GH/body"; shift ;;
@@ -37,7 +40,7 @@ case "${1:-} ${2:-}" in
 		esac
 		shift
 	done
-	: >"$FAKE_GH/open"
+	[ -z "$head" ] || echo "$head" >>"$FAKE_GH/open"
 	echo "https://example.invalid/pr/1" ;;
 *) echo "fake gh: not supported: $*" >&2; exit 1 ;;
 esac

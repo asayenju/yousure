@@ -388,6 +388,6 @@ func openOrUpdate(s *State, title, section string) (string, error) {
 		}
 		return s.PR.URL, nil
 	}
-	return gh(s.Root, "pr", "create", "--repo", url, "--head", s.Branch, "--base", s.Default,
+	return gh(s.Root, "pr", "create", "--repo", url, "--head", s.Branch, "--base", s.Target,
 		"--title", title, "--body-file", file.Name())
 }

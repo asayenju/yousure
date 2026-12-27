@@ -21,7 +21,8 @@ const usage = `usage: yousure <command>
 
 commands:
   status                    print what /yousure needs to know about the repository
-  branch <name>             create a branch and switch to it
+  branch <name> [--from-default]
+                            create a branch and switch to it
   diff                      print the changes since the default branch
   size -- <files>           warn if the PR would be big or hold two tasks
   ship --title<t> --body-file <f> [--trailer <t>] [--include-default-commits] -- <files>
@@ -47,8 +48,9 @@ func run(args []string, dir string, getenv func(string) string, stdin io.Reader,
 		if s, err = ship.Status(dir); err == nil {
 			err = printJSON(stdout, s)
 		}
-	case len(args) == 2 && args[0] == "branch":
-		if err = ship.Branch(dir, args[1]); err == nil {
+	case len(args) == 2 && args[0] == "branch",
+		len(args) == 3 && args[0] == "branch" && args[2] == "--from-default":
+		if err = ship.Branch(dir, args[1], len(args) == 3); err == nil {
 			fmt.Fprintln(stdout, "switched to", args[1])
 		}
 	case slices.Equal(args, []string{"diff"}):
