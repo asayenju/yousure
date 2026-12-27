@@ -32,17 +32,38 @@ func Secret(file string) bool {
 // isNotes reports whether file is in the notes folder.
 func isNotes(file string) bool { return file == ".prnotes" || strings.HasPrefix(file, ".prnotes/") }
 
-// Branch creates a branch at HEAD and switches to it. It never switches to one
-// that exists.
-func Branch(dir, name string) error {
+// parentKey is the git setting naming the branch that branch was made on top of.
+func parentKey(branch string) string { return "branch." + branch + ".yousureBase" }
+
+// Branch creates a branch and switches to it. It never switches to one that
+// exists. It starts at HEAD, and if the branch it leaves has an open PR, the new
+// branch's PR goes into that one. With fromDefault it starts at the default
+// branch instead, taking the uncommitted changes along.
+func Branch(dir, name string, fromDefault bool) error {
 	if strings.HasPrefix(name, "-") {
 		return fmt.Errorf("%q is not a branch name", name)
 	}
 	if _, err := git.Output(dir, "check-ref-format", "refs/heads/"+name); err != nil {
 		return fmt.Errorf("%q is not a branch name", name)
 	}
-	if _, err := git.Output(dir, "switch", "-c", name); err != nil {
+	s, err := inspect(dir)
+	if err != nil {
 		return err
+	}
+	args := []string{"switch", "-c", name}
+	if fromDefault {
+		if s.defaultRef == "" {
+			return errors.New("no default branch found")
+		}
+		args = append(args, "--no-track", s.defaultRef)
+	}
+	if _, err := git.Output(s.Root, args...); err != nil {
+		return err
+	}
+	if !fromDefault && !s.OnDefault && s.PR != nil {
+		if _, err := git.Output(s.Root, "config", parentKey(name), s.Branch); err != nil {
+			return err
+		}
 	}
 	return nil
 }

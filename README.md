@@ -57,7 +57,7 @@ Finish a task with Claude, then type this in the same session:
 
 It will:
 
-1. Make a branch, if you are on the default one.
+1. Make a branch, if you are on the default one. On any other branch, ask whether this task gets a new branch and its own PR, which is the default. The new one starts from the default branch, or on top of the current one, in which case its PR goes into that branch while the first PR is open. You can answer ahead with the command (`/yousure:yousure stay`).
 2. Write notes on what changed, what was assumed and why.
 3. Ask you about risky assumptions, 3 at most unless you say otherwise. A question looks like this:
 

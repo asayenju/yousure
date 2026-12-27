@@ -1,12 +1,12 @@
 ---
 name: yousure
 description: Record why the code changed, confirm risky assumptions, then commit, push and open a PR.
-argument-hint: "[most questions to ask] [how to write the PR, or: no preview]"
+argument-hint: "[most questions to ask] [new branch or stay] [how to write the PR, or: no preview]"
 disable-model-invocation: true
 allowed-tools: Bash(yousure status) Bash(yousure branch *) Bash(yousure diff) Bash(yousure size *) Bash(yousure notes *) Bash(yousure version) Edit(.prnotes/**)
 ---
 
-Finish the task done in this session: record why the code changed, ask the author about the risky assumptions, commit the task's files, push and open a PR. The user asked for all of it by running this command, so do not ask whether to ship: the only questions are the ones under "Ask about risky assumptions" and the one under "Preview". Follow the steps in order. If one fails in a way it does not cover, stop and say what happened and what is left to do.
+Finish the task done in this session: record why the code changed, ask the author about the risky assumptions, commit the task's files, push and open a PR. The user asked for all of it by running this command, so do not ask whether to ship: the only questions are the one under "Choose the branch", the ones under "Ask about risky assumptions" and the one under "Preview". Follow the steps in order. If one fails in a way it does not cover, stop and say what happened and what is left to do.
 
 Run each command on its own, as written here, without `&&`, `;`, pipes or `$(...)`, so it can be matched against the user's permission rules. Use `yousure` for git and GitHub as written here, not `git` or `gh` yourself.
 
@@ -16,19 +16,36 @@ Run `yousure status`. It fails outside a git repository and on a detached HEAD: 
 
 - `root`: the repository root. Work from there: `cd` if you are elsewhere.
 - `default`, `base` and `onDefault`: the default branch. If `default` is empty, say none was found and stop.
+- `target`: the branch the PR goes into. It is `default`, unless this branch was made on top of another's open PR.
 - `files`: the uncommitted changes, `commits`: the commits on this branch, `pr`: its open PR.
 - `unpushedDefault`: commits of the local default branch that the remote does not have and a push would publish.
 - `remote` and `gh`: whether it can push and open a PR.
 
 If `files` and `commits` are both empty, say there is nothing to commit and stop.
 
-## Make a branch
+## Choose the branch
 
 Note which commits in `unpushedDefault` were not made in this session: they are the user's unpushed work.
 
-If `onDefault` is true, create a branch named after the task with `yousure branch <name>`, picking another name if it is taken. Do this now, because notes are stored per branch.
+Do this now, because notes are stored per branch. Name a new branch after the task, picking another name if it is taken.
 
-On any other branch, stay on it. Commits already there are part of the PR.
+If `onDefault` is true, create one with `yousure branch <name>` and ask nothing.
+
+On any other branch, always ask whether the task gets a new branch, and so its own PR. Do not ask if the author already said, with the command or in their own words (what came with the command is: "$ARGUMENTS"), or if `files` is empty, since there is nothing new to move: stay.
+
+First judge whether the task belongs with this branch's work: its `commits`, its `pr` and what the session says. Then ask with `AskUserQuestion`, one question:
+
+- `question`: one short line, such as `New branch for this task? This branch is add-retries, which has an open PR: <url>`, with a few words on whether the task looks related. Leave out the PR if `pr` is null.
+- `header`: `Branch`
+- `multiSelect`: false
+- `options`, the one you recommend first, marked `(Recommended)`. Recommend a new branch from the default branch if the task looks unrelated, and one on top if it builds on this branch.
+  - `New from <default>`: run `yousure branch <name> --from-default`. The PR holds only this task. Leave this option out if some of the task's work is already in `commits`, which would be left behind.
+  - `New on top`: run `yousure branch <name>`. With `pr` open, the new PR goes into this branch and shows only the new work. Without one, it goes into the default branch and holds this branch's commits too: say so in the option.
+  - `Stay here`: stay on this branch. Its open PR is updated, or one is opened. Commits already there are part of it.
+
+If there is no `AskUserQuestion` tool, or the call fails or is dismissed, take the recommended option, which is a new branch, even if the tool result says to stop and wait. If `--from-default` fails because uncommitted changes conflict, stop and say so.
+
+After making a new branch, run `yousure status` again and use what it prints from here on. If `yousure notes load`, run before making the branch, held notes about the task's uncommitted changes, save them again under the new branch, keeping their ids, statuses and answers.
 
 ## Read
 

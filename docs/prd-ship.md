@@ -12,7 +12,7 @@
 | Command | Does | Approval |
 |---|---|---|
 | `yousure status` | JSON: branch, default branch, remote, changed files (secret files flagged), unpushed default-branch commits, `gh` state, open PR | Pre-approved |
-| `yousure branch <name>` | Creates and switches to a new branch; never an existing one | Pre-approved |
+| `yousure branch <name> [--from-default]` | Creates and switches to a new branch; never an existing one. From `HEAD`, stacked on the current branch if it has an open PR, or from the default branch (#65) | Pre-approved |
 | `yousure diff` | Diff from the default branch, including new files; skips secret files | Pre-approved |
 | `yousure size -- <files>` | Warns about a big PR and lists the intents | Pre-approved |
 | `yousure ship --title <t> --body-file <f> [--trailer <t>] -- <files>` | Commit, push, open or update the PR | **Asks** |
@@ -27,6 +27,7 @@ All checks run before anything changes.
 - Commits only the named files (`--literal-pathspecs`), whole. Hooks run; a hook failure stops. No amend, rebase, force or `--no-verify`.
 - Git never waits for a password (`GIT_TERMINAL_PROMPT=0`).
 - Open PR: replaces only the marked section. No PR, or a closed or merged one: creates one.
+- A branch made on top of another's open PR opens its PR into that branch, and into the default branch once that PR is closed or merged.
 - No remote, no `gh`, signed out, a fork or another host: does what it can, says what is left.
 - Running it again after a failure finishes the job without a second commit or PR.
 

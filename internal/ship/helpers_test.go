@@ -20,7 +20,10 @@ case "$1 $2" in
 	[ ! -f "$FAKE_GH/fork" ] || fork=true
 	printf '{"isFork":%s,"defaultBranchRef":{"name":"main"}}\n' "$fork" ;;
 "pr list")
-	if [ -f "$FAKE_GH/pr.json" ]; then cat "$FAKE_GH/pr.json"; else echo '[]'; fi ;;
+	# $6 is the head branch asked about; pr-<head>.json answers for that one only.
+	if [ -f "$FAKE_GH/pr-$6.json" ]; then cat "$FAKE_GH/pr-$6.json"
+	elif [ -f "$FAKE_GH/pr.json" ]; then cat "$FAKE_GH/pr.json"
+	else echo '[]'; fi ;;
 "pr create" | "pr edit")
 	verb=$2
 	while [ $# -gt 0 ]; do

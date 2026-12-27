@@ -19,9 +19,12 @@ type State struct {
 	Root   string `json:"root"`
 	Branch string `json:"branch"`
 	Remote string `json:"remote"` // empty if there is none
-	// Default is the name of the default branch and Base the ref that changes are
-	// counted from, such as origin/main. Both are empty if none was found.
+	// Default is the name of the default branch, Target the branch the PR goes
+	// into and Base the ref that changes are counted from, such as origin/main.
+	// Target differs from Default for a branch made on top of another's open PR.
+	// All are empty if no default branch was found.
 	Default   string   `json:"default"`
+	Target    string   `json:"target"`
 	Base      string   `json:"base"`
 	OnDefault bool     `json:"onDefault"`
 	Files     []Change `json:"files"`   // uncommitted changes
@@ -33,6 +36,8 @@ type State struct {
 	// "not github" or "fork". It is empty when there is no remote.
 	GH string `json:"gh"`
 	PR *PR    `json:"pr"` // the open PR of this branch
+	// defaultRef is the ref of the default branch, whatever Target is.
+	defaultRef string
 }
 
 // Change is one line of git status.
@@ -93,7 +98,7 @@ func inspect(dir string) (*State, error) {
 	// GitHub's name counts too, in case the remote's HEAD here is out of date.
 	// Case is ignored: on macOS, Main and main are the same local branch.
 	s.OnDefault = strings.EqualFold(branch, s.Default) || strings.EqualFold(branch, named)
-	s.Base = s.Default
+	s.Target, s.Base = s.Default, s.Default
 	if s.Remote != "" && exists(root, "refs/remotes/"+s.Remote+"/"+s.Default) {
 		s.Base = s.Remote + "/" + s.Default
 		if exists(root, "refs/heads/"+s.Default) && s.hasHead() {
@@ -102,12 +107,30 @@ func inspect(dir string) (*State, error) {
 			}
 		}
 	}
+	s.defaultRef = s.Base
 	if s.GH == "ok" && !s.OnDefault {
 		if s.PR, err = openPR(root, url, branch); err != nil {
 			return nil, err
 		}
+		if err := s.stack(url); err != nil {
+			return nil, err
+		}
 	}
 	return s, nil
+}
+
+// stack makes the branch's parent its target, while the parent's PR is open.
+func (s *State) stack(url string) error {
+	parent, err := git.Output(s.Root, "config", "--get", parentKey(s.Branch))
+	if err != nil || !exists(s.Root, "refs/remotes/"+s.Remote+"/"+parent) {
+		return nil // not made on top of another branch, or that one is gone
+	}
+	pr, err := openPR(s.Root, url, parent)
+	if err != nil || pr == nil {
+		return err
+	}
+	s.Target, s.Base = parent, s.Remote+"/"+parent
+	return nil
 }
 
 func (s *State) hasHead() bool { return exists(s.Root, "HEAD") }
