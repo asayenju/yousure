@@ -25,8 +25,10 @@ commands:
                             create a branch and switch to it
   diff                      print the changes since the default branch
   size -- <files>           warn if the PR would be big or hold two tasks
-  ship --title<t> --body-file <f> [--trailer <t>] [--include-default-commits] -- <files>
-                            commit the files, push and open or update the PR
+  ship --title<t> --body-file <f> [--comments <f>] [--trailer <t>]
+       [--include-default-commits] -- <files>
+                            commit the files, push, open or update the PR and
+                            comment on its lines
   notes load              print the notes of the current branch
   notes save                check notes read from stdin and save them
   notes gaps [--base <ref>] list changed lines that no note explains
@@ -90,6 +92,7 @@ func shipOptions(args []string) (o ship.Options, ok bool) {
 	flags.StringVar(&o.Title, "title", "", "")
 	flags.StringVar(&o.BodyFile, "body-file", "", "")
 	flags.StringVar(&o.Trailer, "trailer", "", "")
+	flags.StringVar(&o.CommentsFile, "comments", "", "")
 	flags.BoolVar(&o.IncludeDefaultCommits, "include-default-commits", false, "")
 	if err := flags.Parse(args); err != nil {
 		return o, false

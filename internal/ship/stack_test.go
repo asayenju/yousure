@@ -14,7 +14,7 @@ func onPR(t *testing.T) *repo {
 	r.write("app.py", "two\n")
 	r.git("commit", "-qam", "First task")
 	r.git("push", "-q", "-u", "origin", "first")
-	r.flag("pr-first.json", `[{"url":"https://example.invalid/pr/1","body":"first"}]`)
+	r.flag("pr-first.json", `[{"url":"https://example.invalid/o/r/pull/1","body":"first"}]`)
 	r.write("new.py", "new\n")
 	return r
 }

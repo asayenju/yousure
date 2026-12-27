@@ -173,9 +173,9 @@ Otherwise first run `yousure size -- '<file>' '<file>'` with the files you are a
 
 Then run `yousure notes load` again and take each assumption's `status` from what it prints, since a note whose code changed during this run has been reset.
 
-Then write the PR body to `.prnotes/.body.md` with the Write tool, as under "The title and body", and show it to the author as under "Preview". Then run one command that commits, pushes and opens or updates the PR:
+Then write the PR body to `.prnotes/.body.md` with the Write tool, as under "The title and body", and the line comments to `.prnotes/.comments.json`, as under "Line comments". Show both to the author as under "Preview". Then run one command that commits, pushes, opens or updates the PR and posts the comments:
 
-`yousure ship --title "<one line saying what the task did>" --body-file .prnotes/.body.md -- '<file>' '<file>'`
+`yousure ship --title "<one line saying what the task did>" --body-file .prnotes/.body.md --comments .prnotes/.comments.json -- '<file>' '<file>'`
 
 - Name every picked file in single quotes, both names for a rename. `size` and `ship` take each name literally, so brackets and `*` need nothing more. If there is nothing uncommitted, name the files the branch's commits changed.
 - Keep `"`, `$` and backticks out of the title.
@@ -218,17 +218,30 @@ The default uses these headings in this order:
 
 Use short bullets, one line each, and your own words. Leave out a heading with nothing under it, except `Testing`. Use no blank lines. Aim for 15 lines or fewer, counting the two markers and any footer you add: shorten `What changed` and `Where to look` first, and put several `Not checked:` places on one line rather than dropping any.
 
+### Line comments
+
+Comments on the changed lines, so a reviewer sees next to the code what was done and why. If the author said they want none, with the command or in their own words, write no file and leave `--comments` out.
+
+The file is a list, one entry for each comment: `[{"note": "n1", "body": "..."}]`. `ship` takes the file and lines from the note's anchor.
+
+- One entry for each `change` or `assumption` note with an anchor in the picked files, from the notes as `yousure notes load` now prints them. Skip `low` risk ones that only reformat, rename or edit comments or docs.
+- Each body is one or two lines in your own words: what was done, then why. If the note's `why` is `no reason recorded`, say that no reason was recorded, and give none.
+- An `assumption` body starts with `Confirmed:`, `Corrected:` (say what the code does now) or `Not checked:`, matching its `status`.
+- Never quote the session or copy a note's quote.
+
+`ship` does not repeat a comment an earlier run posted. It prints `not placed:` for a note whose lines are not in the PR's diff: tell the author each one.
+
 ### Preview
 
 Skip this only if the author said they want no preview. The author may see nothing but the question, and writing the body file does not show it to them, so the question carries the whole draft. Ask with `AskUserQuestion`, one question:
 
-- `question`: `Ship this PR description?`, then a blank line, `Title: <the title>`, a blank line, and every line of the body as it will be published, without the two marker lines. Never summarize or shorten it here.
+- `question`: `Ship this PR description?`, then a blank line, `Title: <the title>`, a blank line, and every line of the body as it will be published, without the two marker lines. Then, if there are line comments, a blank line, `Line comments, under a review saying "Notes on the changed lines, from yousure.":` and each as `file:line` and its whole body. Never summarize or shorten any of it here.
 - `header`: `PR draft`
 - `multiSelect`: false
 - `options`: `Ship it`, and `Change it` (say what to change). The tool adds its own choice for typing.
 
-What is shown is what ships: finish the body file, any footer or attribution line included, before asking. After `Ship it`, change neither the body file nor the title.
+What is shown is what ships: finish the body file, any footer or attribution line included, before asking. After `Ship it`, change neither the body file, the comments file nor the title.
 
-On a change, redo the body and title as asked, show them and ask again, until the author says to ship. `Change it` with nothing said: ask in plain text what to change and wait. If there is no `AskUserQuestion` tool, or the call fails or is dismissed, ship the draft as it is without waiting, even if the tool result says to stop and wait. Nothing is committed or pushed before this step ends.
+On a change, redo the body, title and comments as asked (the author may drop any comment), show them and ask again, until the author says to ship. `Change it` with nothing said: ask in plain text what to change and wait. If there is no `AskUserQuestion` tool, or the call fails or is dismissed, ship the draft as it is without waiting, even if the tool result says to stop and wait. Nothing is committed or pushed before this step ends.
 
 Finish by giving the user the PR's URL and any files left uncommitted.

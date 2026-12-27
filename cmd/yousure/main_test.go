@@ -169,6 +169,13 @@ func TestShipArguments(t *testing.T) {
 	}
 }
 
+func TestShipReadsTheCommentsFile(t *testing.T) {
+	o, ok := shipOptions([]string{"--title", "t", "--body-file", "b", "--comments", "c.json", "--", "a"})
+	if !ok || o.CommentsFile != "c.json" {
+		t.Errorf("%v %q", ok, o.CommentsFile)
+	}
+}
+
 func TestNotesSaveAndLoad(t *testing.T) {
 	dir := t.TempDir()
 	for _, args := range [][]string{{"init", "-q"}, {"symbolic-ref", "HEAD", "refs/heads/feature/x"}} {

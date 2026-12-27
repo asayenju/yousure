@@ -25,7 +25,7 @@ case "${1:-} ${2:-}" in
 "pr list")
 	# $6 is the head branch asked about. open lists those that have a PR.
 	grep -qxF -- "$6" "$FAKE_GH/open" 2>/dev/null || { echo '[]'; exit 0; }
-	jq -n --rawfile body "$FAKE_GH/body" '[{url: "https://example.invalid/pr/1", body: $body, isCrossRepository: false}]' ;;
+	jq -n --rawfile body "$FAKE_GH/body" '[{url: "https://example.invalid/o/r/pull/1", body: $body, isCrossRepository: false}]' ;;
 "pr create" | "pr edit")
 	head=""
 	while [ $# -gt 0 ]; do
@@ -41,7 +41,13 @@ case "${1:-} ${2:-}" in
 		shift
 	done
 	[ -z "$head" ] || echo "$head" >>"$FAKE_GH/open"
-	echo "https://example.invalid/pr/1" ;;
+	echo "https://example.invalid/o/r/pull/1" ;;
+"api --hostname")
+	# Lists no comments, and keeps each review it is sent in $FAKE_GH/review.
+	case "$*" in
+	*--paginate*) echo '[]' ;;
+	*) cat "$8" >>"$FAKE_GH/review"; echo '{}' ;;
+	esac ;;
 *) echo "fake gh: not supported: $*" >&2; exit 1 ;;
 esac
 EOF
