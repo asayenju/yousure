@@ -11,7 +11,6 @@ import (
 	"slices"
 	"strings"
 	"time"
-	"unicode/utf8"
 
 	"github.com/asayenju/yousure/internal/git"
 	"github.com/asayenju/yousure/internal/notes"
@@ -29,6 +28,8 @@ type Options struct {
 	Title    string // the commit message and the title of a new PR
 	BodyFile string // the yousure part of the PR body
 	Trailer  string // a last paragraph for the commit message, may be empty
+	// CommentsFile holds the comments to put on lines of the PR, may be empty.
+	CommentsFile string
 	// Files are the only files committed, named from the repository root.
 	Files []string
 	// IncludeDefaultCommits allows pushing commits that are on the local default
@@ -56,6 +57,11 @@ func Ship(dir string, o Options, w io.Writer) error {
 	section, err := readBody(s.Root, o)
 	if err != nil {
 		return err
+	}
+	if o.CommentsFile != "" {
+		if _, err = readComments(s.Root, o.CommentsFile); err != nil {
+			return err
+		}
 	}
 	add, commit, err := plan(s, o.Files)
 	if err != nil {
@@ -219,15 +225,8 @@ func readBody(root string, o Options) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	squash := func(s string) string { return strings.Join(strings.Fields(s), " ") }
-	published := squash(o.Title + " " + o.Trailer + " " + text)
-	for _, n := range f.Notes {
-		if n.Evidence == nil {
-			continue
-		}
-		if q := squash(n.Evidence.Quote); utf8.RuneCountInString(q) >= 10 && strings.Contains(published, q) {
-			return "", fmt.Errorf("body: the title or body quotes the session (note %s): say it in your own words", n.ID)
-		}
+	if id, found := quotedNote(f, o.Title+" "+o.Trailer+" "+text); found {
+		return "", fmt.Errorf("body: the title or body quotes the session (note %s): say it in your own words", id)
 	}
 	return text + "\n", nil
 }
