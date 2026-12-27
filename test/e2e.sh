@@ -157,6 +157,11 @@ check "the PR draft was shown for approval" sh -c 'printf "%s" "$1" | grep -qx "
 check "the question holds the draft" jq -se \
 	'[.[] | select(.type == "assistant") | .message.content[] | select(.name == "AskUserQuestion") | .input.questions[].question] |
 	any(contains("Title:") and contains("## What changed") and contains("Not checked:"))' "$tmp/stream.jsonl"
+check "nothing was published that the question did not show" jq -se --rawfile body "$FAKE_GH/body" \
+	'[.[] | select(.type == "assistant") | .message.content[] | select(.name == "AskUserQuestion") |
+		.input.questions[] | select(.header == "PR draft") | .question] | last as $shown |
+	$body | split("\n") | map(select(. != "" and (startswith("<!-- yousure:") | not))) |
+	all(. as $line | $shown | contains($line))' "$tmp/stream.jsonl"
 check "only formatting and comments changed" same_code
 check "commit has only app.py" test "$(git diff --name-only "$before" HEAD | tr '\n' ' ')" = "app.py "
 check "branch pushed" test "$(git --git-dir="$tmp/remote.git" rev-parse --verify -q "refs/heads/$branch")" = "$(git rev-parse HEAD)"
