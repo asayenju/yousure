@@ -67,7 +67,7 @@ func TestShipCommitsPushesAndOpensThePR(t *testing.T) {
 	if r.read("verbs") != "create\n" || r.read("body") != body || r.read("title") != "Do the task" {
 		t.Errorf("gh: %q %q %q", r.read("verbs"), r.read("body"), r.read("title"))
 	}
-	if !strings.Contains(r.read("calls"), "--head task --base main") || !strings.Contains(out, "https://example.invalid/pr/1") {
+	if !strings.Contains(r.read("calls"), "--head task --base main") || !strings.Contains(out, "https://example.invalid/o/r/pull/1") {
 		t.Errorf("calls %q, output %q", r.read("calls"), out)
 	}
 }

@@ -58,8 +58,9 @@ func Ship(dir string, o Options, w io.Writer) error {
 	if err != nil {
 		return err
 	}
+	var comments []comment
 	if o.CommentsFile != "" {
-		if _, err = readComments(s.Root, o.CommentsFile); err != nil {
+		if comments, err = readComments(s.Root, o.CommentsFile); err != nil {
 			return err
 		}
 	}
@@ -102,6 +103,9 @@ func Ship(dir string, o Options, w io.Writer) error {
 		return fmt.Errorf("pushed, but the PR failed: %w", err)
 	}
 	fmt.Fprintln(w, "PR:", url)
+	if err := postComments(s, url, comments, w); err != nil {
+		return fmt.Errorf("the PR is open, but the comments failed: %w", err)
+	}
 	return nil
 }
 

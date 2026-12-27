@@ -57,8 +57,8 @@ func TestHunks(t *testing.T) {
 		t.Fatal(err)
 	}
 	want := map[string][][2]int{
-		"long.py":               {{7, 13}},
-		"renamed.py":            {{7, 13}},
+		"long.py":                {{7, 13}},
+		"renamed.py":             {{7, 13}},
 		"dir with space/[id].py": {{1, 2}},
 	}
 	if !maps.EqualFunc(got, want, slices.Equal) {

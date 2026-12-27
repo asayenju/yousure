@@ -34,7 +34,20 @@ case "$1 $2" in
 		shift
 	done
 	echo "$verb" >>"$FAKE_GH/verbs"
-	echo "https://example.invalid/pr/1" ;;
+	echo "https://example.invalid/o/r/pull/1" ;;
+"api --hostname")
+	case "$*" in
+	*--paginate*)
+		if [ -f "$FAKE_GH/comments.json" ]; then cat "$FAKE_GH/comments.json"; else echo '[]'; fi ;;
+	*)
+		method=$5 path=$6
+		[ "$method" != POST ] || [ ! -f "$FAKE_GH/review-fails" ] || { echo "Validation Failed" >&2; exit 1; }
+		kind=review
+		[ "$method" = POST ] || kind=patch
+		cat "$8" >>"$FAKE_GH/$kind"
+		echo "$method $path" >>"$FAKE_GH/api"
+		echo '{}' ;;
+	esac ;;
 *) echo "fake gh: not supported: $*" >&2; exit 1 ;;
 esac
 `
