@@ -210,6 +210,8 @@ Skip this only if the author said they want no preview. The author may see nothi
 - `multiSelect`: false
 - `options`: `Ship it`, and `Change it` (say what to change). The tool adds its own choice for typing.
 
+What is shown is what ships: finish the body file, any footer or attribution line included, before asking. After `Ship it`, change neither the body file nor the title.
+
 On a change, redo the body and title as asked, show them and ask again, until the author says to ship. `Change it` with nothing said: ask in plain text what to change and wait. If there is no `AskUserQuestion` tool, or the call fails or is dismissed, ship the draft as it is without waiting, even if the tool result says to stop and wait. Nothing is committed or pushed before this step ends.
 
 Finish by giving the user the PR's URL and any files left uncommitted.
